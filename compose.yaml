@@ -1,0 +1,31 @@
+services:
+  wedding-photos:
+    build: .
+    image: wedding-photos:local
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      DATA_DIR: /data
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env first}
+      SITE_URL: ${SITE_URL:-http://localhost:8080}
+      COUPLE_NAMES: ${COUPLE_NAMES:-Lindsay & Dylon}
+      WEDDING_DATE: ${WEDDING_DATE:-January 23, 2027}
+      GUEST_CODE: ${GUEST_CODE:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      MAX_FILE_MB: ${MAX_FILE_MB:-30}
+      MAX_STORAGE_GB: ${MAX_STORAGE_GB:-20}
+    volumes:
+      - ${PHOTO_DATA_PATH:-./data}:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

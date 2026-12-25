@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="auth-section"><p class="eyebrow">{{ 'BEHIND THE CELEBRATION' if admin else 'YOU’RE PART OF OUR STORY' }}</p><h1>{{ 'Welcome, hosts.' if admin else 'A little welcome.' }}</h1><p>{{ 'Sign in to look after your wedding album.' if admin else 'Enter the wedding code from your table card to share your memories.' }}</p><form method="post" action="{{ '/admin/login' if admin else '/unlock' }}" class="auth-card"><input type="hidden" name="csrf" value="{{ csrf() }}"><label>{{ 'Host password' if admin else 'Wedding code' }}<input type="password" name="password" required autocomplete="{{ 'current-password' if admin else 'off' }}" autofocus></label>{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}<button class="button">{{ 'Open dashboard' if admin else 'Join the celebration' }} <span>↗</span></button></form></section>
+{% endblock %}

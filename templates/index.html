@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="hero">
+  <div class="hero-ornament" aria-hidden="true">✳</div>
+  <p class="eyebrow">ONE BEAUTIFUL DAY. A THOUSAND LITTLE MOMENTS.</p>
+  <h1>Our day, <em>through your eyes.</em></h1>
+  <p class="hero-copy">The happy tears, the dance floor, the in-between.<br>Help us keep the moments we might have missed.</p>
+  <div class="couple-line"><span></span>{{ couple }}<span></span></div>
+  <p class="wedding-date">{{ wedding_date }}</p>
+</section>
+<section class="upload-section" aria-labelledby="upload-title">
+  <div class="upload-intro"><p class="eyebrow">A LITTLE GIFT WE’LL KEEP FOREVER</p><h2 id="upload-title">Share a little <em>of the magic.</em></h2><p>No app. No account. Just your favorite memories.</p><div class="privacy-note"><span aria-hidden="true">♡</span><span>Your original photos, safely kept.<br>Made for the people who made our day.</span></div></div>
+  <div class="upload-card">
+    {% if uploads_enabled %}
+    <form id="upload-form">
+      <label class="drop-zone" id="drop-zone" for="photos"><span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 21V5m-6 6 6-6 6 6M6 21v6h20v-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>Bring on the memories</strong><span>Tap to choose photos or drop them here</span><span class="button button-small">Choose photos <span aria-hidden="true">↗</span></span><small>JPG, PNG, WebP & HEIC · Up to {{ max_file_mb }} MB each</small><input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple></label>
+      <p id="selection-summary" class="selection-summary" aria-live="polite">Choose a few favorites, or share them all.</p>
+      <div id="selected-previews" class="selected-previews"></div>
+      <div class="field-row"><label>Your name <span>(optional)</span><input name="guest" maxlength="80" placeholder="So we know who to thank"></label></div>
+      <label>A little note <span>(optional)</span><textarea name="caption" maxlength="300" rows="2" placeholder="A story behind these moments…"></textarea></label>
+      <button class="button upload-submit" id="upload-button" disabled>Share our memories <span aria-hidden="true">♡</span></button>
+      <div class="upload-progress" id="progress-wrap" hidden><label for="upload-progress" id="progress-label">Uploading…</label><progress id="upload-progress" max="100" value="0"></progress></div>
+      <div id="upload-status" role="status" aria-live="polite"></div>
+      <p class="upload-footnote">Please share photos you’re happy for the couple{% if gallery_enabled %} and wedding guests{% endif %} to see.</p>
+    </form>
+    {% else %}<div class="paused"><span>♡</span><h3>A moment to pause</h3><p>Photo uploads are currently paused.<br>Thank you for helping us remember our day.</p></div>{% endif %}
+  </div>
+</section>
+<section class="photo-ideas"><p class="eyebrow">A LITTLE INSPIRATION</p><h2>I spy… <em>a moment worth keeping.</em></h2><div class="ideas-grid"><span><b>01</b> Your table, together</span><span><b>02</b> A happy tear</span><span><b>03</b> Our first dance</span><span><b>04</b> A dance-floor legend</span><span><b>05</b> A sweet little moment</span><span><b>06</b> You, celebrating with us</span></div></section>
+{% if gallery_enabled or session.get('admin') %}
+<section class="gallery-section" id="gallery" data-gallery data-admin="{{ 'true' if session.get('admin') else 'false' }}"><div class="section-heading"><div><p class="eyebrow">THE DAY, AS YOU SAW IT</p><h2>Our growing <em>collection.</em></h2></div><button class="text-button" id="refresh-gallery">Refresh album ↻</button></div>{% if not gallery_enabled %}<p class="notice">The guest gallery is off. Only hosts can see this collection.</p>{% endif %}<div class="gallery-grid" id="gallery-grid"></div><div class="gallery-empty" id="gallery-empty" hidden><span>♡</span><h3>The first memory could be yours.</h3><p>When the celebrations begin, your photos will find a home right here.</p></div><p id="gallery-status" role="status"></p><button class="button secondary" id="load-more" hidden>More lovely moments</button></section>
+<dialog id="lightbox"><button class="lightbox-close" aria-label="Close photo">×</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
+{% else %}<section class="private-message"><span>♡</span><h2>A keepsake, <em>just for the couple.</em></h2><p>The shared gallery is currently private. Your uploads will still reach us.</p></section>{% endif %}
+{% endblock %}
