@@ -9,7 +9,6 @@ services:
     environment:
       DATA_DIR: /data
       PHOTO_STORAGE_ROOT: /photos
-      PHOTO_STORAGE_LABEL: ${PHOTO_LIBRARY_PATH:-./photos}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in your stack variables}
       SITE_URL: ${SITE_URL:-http://localhost:8080}
       COUPLE_NAMES: ${COUPLE_NAMES:-Lindsay & Dylon}

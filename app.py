@@ -68,7 +68,6 @@ def create_app(test_config=None):
     app.config.update(
         DATA_DIR=os.environ.get("DATA_DIR", str(Path(__file__).parent / "data")),
         PHOTO_STORAGE_ROOT=os.environ.get("PHOTO_STORAGE_ROOT", ""),
-        PHOTO_STORAGE_LABEL=os.environ.get("PHOTO_STORAGE_LABEL", ""),
         ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", ""),
         GUEST_CODE=os.environ.get("GUEST_CODE", ""),
         SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080"),
@@ -93,7 +92,9 @@ def create_app(test_config=None):
     storage_root.mkdir(parents=True, exist_ok=True)
     if storage_root == data or storage_root.is_relative_to(data / "originals") or storage_root.is_relative_to(data / "previews") or storage_root.is_relative_to(data / "temporary") or data.is_relative_to(storage_root):
         raise ValueError("PHOTO_STORAGE_ROOT must be separate from the app data and its managed photo directories")
-    storage_label = app.config["PHOTO_STORAGE_LABEL"] or str(storage_root)
+    # Display the actual path visible to the app. Host bind-mount paths are
+    # Docker configuration and may change independently of saved folders.
+    storage_label = str(storage_root)
     secret_file = data / ".session-key"
     # Exclusive creation keeps the cookie key stable across concurrent workers.
     try:

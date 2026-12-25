@@ -5,7 +5,7 @@
   <a class="text-link" href="/admin">← Back to host dashboard</a>
   <p class="eyebrow">A HOME FOR YOUR MEMORIES</p>
   <h1>Choose your <em>photo folder.</em></h1>
-  <p>Browse the NAS folders available to this app, or create a folder for your celebration.</p>
+  <p>Browse your photo folders, or create a folder for your celebration.</p>
   <div class="notice"><strong>Currently saving to:</strong> <span class="folder-path">{{ current }}</span><br>Changing this setting applies to future uploads. Existing photos stay in their original folders and remain available in the album.</div>
   {% if request.args.get('saved') %}<p class="success" role="status">Your photo storage location has been saved.</p>{% endif %}
   <div class="admin-columns">
@@ -38,8 +38,8 @@
         </form>
       </section>
       <section class="panel storage-help">
-        <h3>Looking for another NAS folder?</h3>
-        <p>The folder picker can see only the NAS parent folder made available during Docker setup. Set <code>PHOTO_LIBRARY_PATH</code> to that parent folder, grant the app read/write access, and recreate the container to make it available here.</p>
+        <h3>About your photo folder</h3>
+        <p>This picker shows the photo folder available inside the app. Docker maps this folder to your NAS storage. To use a different NAS location, change the volume mapping in Dockhand and redeploy.</p>
         <form method="post">
           <input type="hidden" name="csrf" value="{{ csrf() }}">
           <input type="hidden" name="action" value="select">

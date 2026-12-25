@@ -24,8 +24,8 @@ In Dockhand, create a regular/local stack and paste the contents of [`compose.im
 PUID=999
 PGID=10
 PORT=8088
-PHOTO_DATA_PATH=/volume2/docker/wedding-photos/data
-PHOTO_LIBRARY_PATH=/volume1/Media/Pictures
+PHOTO_DATA_PATH=/volume2/docker/photoshare/data
+PHOTO_LIBRARY_PATH=/volume1/Media/PhotoShare
 SITE_URL=https://weddingphotos.corbet4.com
 COOKIE_SECURE=false
 ```
@@ -98,6 +98,8 @@ In **Admin → Photo storage → Choose photo folder**:
 
 The selection persists across restarts. Existing photos stay in their original folders and remain accessible in the gallery and host downloads. You can switch back using **Use original app data folder**. Choosing an existing NAS folder does not import unrelated photos from that folder into the album.
 
+The picker displays container paths, such as `/photos / Lindsay and Dylon Wedding`; Docker maps these to the NAS folder on the left side of the volume mapping. For example, `/volume1/Media/PhotoShare:/photos` saves that selected folder under `/volume1/Media/PhotoShare/Lindsay and Dylon Wedding`. The app does not need to know the NAS path. Older `PHOTO_STORAGE_LABEL` environment values are ignored, so a stale display label cannot misrepresent the mount.
+
 The picker is limited to the parent mounted through `PHOTO_LIBRARY_PATH` (seen as `/photos` inside Docker). It lists directories, excludes the app’s managed subfolders, and rejects symlinks and paths outside that parent. To make another parent available, update `PHOTO_LIBRARY_PATH` in `.env` and recreate the container. Keep the mount and existing directory tree stable after uploads have been saved: if you change the parent path, existing photo subfolders must remain accessible at their recorded relative paths. Admin selection does not move or copy photos between folders.
 
 For an existing deployment, keep `PHOTO_DATA_PATH` unchanged, add/prepare `PHOTO_LIBRARY_PATH`, and rebuild. The database upgrades automatically; existing originals and gallery previews remain in place. Until you choose a library folder, uploads continue in the original app data folder.
@@ -133,7 +135,6 @@ Use **Print / Save PDF**, select **100% / Actual size**, turn browser headers/fo
 | `PHOTO_LIBRARY_PATH` | `./photos` | NAS parent folder available in the admin picker, Compose only |
 | `DATA_DIR` | `./data` locally; `/data` in Docker | Application storage directory |
 | `PHOTO_STORAGE_ROOT` | `DATA_DIR/photo-folders` locally; `/photos` in Compose | Allowed root for the folder picker |
-| `PHOTO_STORAGE_LABEL` | Root path locally; `PHOTO_LIBRARY_PATH` in Compose | Host-visible label for the mounted NAS parent |
 | `GUEST_CODE` | Empty | Optional guest code |
 | `COOKIE_SECURE` | `false` | Require HTTPS for session cookies |
 | `MAX_FILE_MB` | `30` | Maximum original file size |

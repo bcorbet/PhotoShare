@@ -409,7 +409,10 @@ class AlbumTests(unittest.TestCase):
             self.assertTrue((Path(mounted_folder) / "originals" / f"{photo_id}.jpg").is_file())
             self.assertTrue((Path(mounted_folder) / "previews" / f"{photo_id}.jpg").is_file())
             self.assertEqual(list((Path(mounted_folder) / "temporary").iterdir()), [])
-            self.assertIn(b"/NAS/Wedding photos", host.get("/admin/storage").data)
+            for page in ("/admin/storage", "/admin"):
+                rendered = host.get(page).data
+                self.assertIn(str(Path(mounted_folder).resolve()).encode(), rendered)
+                self.assertNotIn(b"/NAS/Wedding photos", rendered)
             with host.get(f"/photos/{old}/preview") as response:
                 self.assertEqual(response.status_code, 200)
             with host.get(f"/photos/{photo_id}/original") as response:
