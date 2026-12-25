@@ -131,6 +131,8 @@ def create_app(test_config=None):
         """)
         if "folder" not in {row["name"] for row in conn.execute("PRAGMA table_info(photos)")}:
             conn.execute("ALTER TABLE photos ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+        if "deleted_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(photos)")}:
+            conn.execute("ALTER TABLE photos ADD COLUMN deleted_at INTEGER DEFAULT NULL")
 
     def settings():
         with db() as conn:
@@ -144,6 +146,22 @@ def create_app(test_config=None):
         with db() as conn:
             saved = conn.execute("SELECT value FROM settings WHERE key='site_url'").fetchone()
         return saved[0] if saved else app.config["SITE_URL"]
+
+    def page_number(value):
+        try:
+            page = max(1, int(value))
+        except (ValueError, TypeError):
+            abort(400, "Invalid page.")
+        if page > 1_000_000:
+            abort(400, "Invalid page.")
+        return page
+
+    def find_photo(photo_id):
+        with db() as conn:
+            row = conn.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
+        if row is None:
+            abort(404, "This photo could not be found.")
+        return row
 
     def browse_folder(value):
         """Resolve only real directories inside the explicitly configured photo mount."""
@@ -258,14 +276,9 @@ def create_app(test_config=None):
     def photos():
         if not gallery_allowed():
             abort(403, "The shared gallery is currently private.")
-        try:
-            page = max(1, int(request.args.get("page", 1)))
-        except ValueError:
-            abort(400, "Invalid page.")
-        if page > 1_000_000:
-            abort(400, "Invalid page.")
+        page = page_number(request.args.get("page", 1))
         with db() as conn:
-            rows = conn.execute("SELECT id, guest, caption FROM photos ORDER BY created DESC, rowid DESC LIMIT 25 OFFSET ?", ((page - 1) * 24,)).fetchall()
+            rows = conn.execute("SELECT id, guest, caption FROM photos WHERE deleted_at IS NULL ORDER BY created DESC, rowid DESC LIMIT 25 OFFSET ?", ((page - 1) * 24,)).fetchall()
         return {"photos": [dict(row) for row in rows[:24]], "has_more": len(rows) > 24}
 
     @app.post("/api/upload")
@@ -338,9 +351,8 @@ def create_app(test_config=None):
     def photo_file(photo_id, kind):
         if not gallery_allowed():
             abort(403)
-        with db() as conn:
-            row = conn.execute("SELECT filename, original_name, folder FROM photos WHERE id=?", (photo_id,)).fetchone()
-        if row is None:
+        row = find_photo(photo_id)
+        if row["deleted_at"] is not None and not session.get("admin"):
             abort(404)
         base = photo_base(row["folder"])
         if kind == "preview":
@@ -369,7 +381,7 @@ def create_app(test_config=None):
 
     def render_admin(site_url_error=None, submitted_url=None):
         with db() as conn:
-            stats = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS bytes FROM photos").fetchone()
+            stats = conn.execute("SELECT COUNT(*) - COUNT(deleted_at) AS total, COUNT(deleted_at) AS trashed, COALESCE(SUM(size), 0) AS bytes FROM photos").fetchone()
         site_url = current_site_url()
         return render_template("admin.html", **settings(), stats=stats, site_url=site_url,
                                site_url_input=site_url if submitted_url is None else submitted_url, site_url_error=site_url_error,
@@ -396,6 +408,52 @@ def create_app(test_config=None):
         with db() as conn:
             conn.execute("INSERT INTO settings (key, value) VALUES ('site_url', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (normalized,))
         return redirect(url_for("admin", url_saved=1))
+
+    @app.get("/admin/photos")
+    @admin_required
+    def admin_photos():
+        view = request.args.get("view", "album")
+        if view not in ("album", "trash"):
+            abort(400, "Choose Album or Trash.")
+        requested_page = page_number(request.args.get("page", 1))
+        with db() as conn:
+            counts = conn.execute("SELECT COUNT(*) - COUNT(deleted_at) AS active, COUNT(deleted_at) AS trashed FROM photos").fetchone()
+            count = counts["trashed"] if view == "trash" else counts["active"]
+            total_pages = max(1, (count + 23) // 24)
+            page = min(requested_page, total_pages)
+            condition = "deleted_at IS NOT NULL" if view == "trash" else "deleted_at IS NULL"
+            ordering = "deleted_at DESC, rowid DESC" if view == "trash" else "created DESC, rowid DESC"
+            rows = conn.execute(f"SELECT * FROM photos WHERE {condition} ORDER BY {ordering} LIMIT 24 OFFSET ?", ((page - 1) * 24,)).fetchall()
+        return render_template("photos.html", photos=rows, view=view, counts=counts, page=page, total_pages=total_pages)
+
+    @app.route("/admin/photos/<photo_id>/delete", methods=["GET", "POST"])
+    @admin_required
+    def delete_photo(photo_id):
+        page = page_number(request.form.get("page", 1) if request.method == "POST" else request.args.get("page", 1))
+        photo = find_photo(photo_id)
+        if request.method == "POST":
+            if request.form.get("confirm") != "delete":
+                return render_template("photo_delete.html", photo=photo, page=page, error="Please confirm that you want to delete this photo."), 400
+            with db() as conn:
+                # Keep the original files and metadata so a host can undo a mistake.
+                conn.execute("UPDATE photos SET deleted_at=? WHERE id=? AND deleted_at IS NULL", (int(time.time()), photo_id))
+            return redirect(url_for("admin_photos", page=page, deleted=1))
+        if photo["deleted_at"] is not None:
+            return redirect(url_for("admin_photos", view="trash"))
+        return render_template("photo_delete.html", photo=photo, page=page)
+
+    @app.post("/admin/photos/<photo_id>/restore")
+    @admin_required
+    def restore_photo(photo_id):
+        page = page_number(request.form.get("page", 1))
+        photo = find_photo(photo_id)
+        if photo["deleted_at"] is not None:
+            base = photo_base(photo["folder"])
+            if not (base / "originals" / photo["filename"]).is_file() or not (base / "previews" / f"{photo_id}.jpg").is_file():
+                abort(503, "This photo’s files are unavailable. Check the NAS folder and its permissions, then try restoring again.")
+            with db() as conn:
+                conn.execute("UPDATE photos SET deleted_at=NULL WHERE id=?", (photo_id,))
+        return redirect(url_for("admin_photos", view="trash", page=page, restored=1))
 
     @app.route("/admin/storage", methods=["GET", "POST"])
     @admin_required

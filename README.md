@@ -10,6 +10,7 @@ A self-hosted wedding photo album for **Lindsay & Dylon · January 23, 2027**. G
 - Shared gallery with full-screen previews. **Hosts can turn the guest gallery on or off in admin settings**, and can also pause uploads. Both switches survive restarts.
 - Password-protected host dashboard, individual original downloads, QR image download, and printable table cards with an “I spy” photo checklist.
 - Admin folder picker to browse/create a NAS photo folder and choose where new uploads are saved. Existing photos keep their locations and stay in the gallery.
+- Host photo manager with previews, original downloads, confirmed deletion to Trash, and restoration. Available even when the guest gallery is off.
 - Optional wedding access code, upload limits, storage cap, login throttling, CSRF protection, and a non-root Docker container.
 - SQLite metadata in a persistent app data folder, plus a selectable NAS photo library. No separate database server.
 
@@ -76,6 +77,16 @@ docker compose up -d --build
 ```
 
 `docker compose down` stops the service; the bind-mounted data folder remains intact. Never delete that folder to update the app.
+
+## Review and delete photos in admin
+
+Open **Admin → Manage photos** to browse the collection, open larger previews, and download originals. The manager is host-only and works even when the guest gallery is disabled. Album and Trash are paginated separately.
+
+Click **Delete photo** to open a confirmation showing the selected photo and filename. Click **Yes, delete photo** to remove it from the album, or **Cancel** to leave it alone. Without JavaScript, the same link opens a separate confirmation page. A GET request or an unconfirmed POST never deletes a photo. All changes require a host session and a CSRF token.
+
+Deletion moves the photo into the app's **Trash**. It disappears from guest listings and subsequent guest requests for its preview are blocked, including a previously known preview URL. Hosts can still review and download it in Trash, then click **Restore photo** to return it to the album. Already downloaded or displayed copies cannot be revoked.
+
+Trash is recoverable: the original files, preview files, name, and note remain in their current NAS folders; only their album status changes. They still count toward the storage cap. Nothing is automatically purged, and permanent deletion/freeing disk space is not implemented in the admin UI. Deletion/restoration status survives restarts and image updates. The database upgrades automatically for existing albums without moving any photos.
 
 ## Choose where photos are saved
 
@@ -161,7 +172,7 @@ photos/               # PHOTO_LIBRARY_PATH; available in the admin folder picker
 
 Back up **the whole app data directory and every selected photo folder in the library**, preferably with the container stopped for a consistent copy. Local development uses `data/photo-folders/` as the picker root unless `PHOTO_STORAGE_ROOT` is set. Originals retain camera metadata, including location when present. Only hosts can download originals through the app; guests see previews when the gallery is enabled. Turning the gallery off blocks future gallery and preview requests, but cannot revoke photos someone already saved. The storage cap covers committed photo files across all selected folders, not database files or concurrent uploads; leave extra free NAS space. Interrupted processes may leave temporary or orphaned files, which count toward actual disk use even though not in the tracked cap.
 
-Host passwords and optional guest codes are deployment secrets. Changing one does not invalidate existing sessions. To invalidate all sessions, stop the app, delete `data/.session-key`, and restart. Uploaded names/notes are guest-provided and shown without moderation when the gallery is on. Hosts can pause uploads or hide the gallery. Photo deletion, bulk ZIP downloads, deduplication, and video uploads are not implemented in this initial release; originals can be copied directly from the NAS.
+Host passwords and optional guest codes are deployment secrets. Changing one does not invalidate existing sessions. To invalidate all sessions, stop the app, delete `data/.session-key`, and restart. Uploaded names/notes are guest-provided and shown immediately when the gallery is on. Hosts can pause uploads, hide the guest gallery, or move individual photos to Trash through the photo manager. Permanent deletion, bulk ZIP downloads, deduplication, and video uploads are not implemented; originals can be copied directly from the NAS.
 
 ## Git and sharing
 

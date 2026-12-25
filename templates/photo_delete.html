@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Confirm photo deletion · {{ couple }}{% endblock %}
+{% block content %}
+<section class="auth-section delete-confirmation-page">
+  <p class="eyebrow">LOOKING AFTER YOUR ALBUM</p><h1>Delete this photo?</h1>
+  <img class="confirmation-preview" src="{{ url_for('photo_file', photo_id=photo.id, kind='preview') }}" alt="{{ photo.caption or photo.original_name }}">
+  <p class="photo-filename">{{ photo.original_name }}</p>
+  <p>From {{ photo.guest or 'a lovely guest' }}{% if photo.caption %} · {{ photo.caption }}{% endif %}</p>
+  <p>This removes the photo from the album and hides it from guests. You can restore it from Trash if you change your mind.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="confirm" value="delete"><input type="hidden" name="page" value="{{ page }}">
+    <div class="confirmation-actions"><a class="button secondary" href="{{ url_for('admin_photos', page=page) }}">Cancel</a><button class="button danger">Yes, delete photo</button></div>
+  </form>
+</section>
+{% endblock %}

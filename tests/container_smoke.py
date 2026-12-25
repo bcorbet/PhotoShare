@@ -47,13 +47,13 @@ def main(base_url):
             assert response.status == 201
             return json.load(response)["id"]
 
-    def guest_denied(path):
+    def guest_denied(path, status=403):
         guest = urllib.request.build_opener()
         try:
             guest.open(base_url + path, timeout=30).close()
         except urllib.error.HTTPError as error:
             try:
-                assert error.code == 403, f"Expected 403, got {error.code}"
+                assert error.code == status, f"Expected {status}, got {error.code}"
             finally:
                 error.close()
         else:
@@ -77,11 +77,21 @@ def main(base_url):
             assert preview.format == "JPEG"
             assert not preview.getexif()
     assert len(json.loads(get("/api/photos"))["photos"]) == 2
+    assert b"Yes, delete photo" in get(f"/admin/photos/{first}/delete")
+    assert len(json.loads(get("/api/photos"))["photos"]) == 2
+    post(f"/admin/photos/{first}/delete", token, confirm="delete")
+    assert len(json.loads(get("/api/photos"))["photos"]) == 1
+    guest_denied(f"/photos/{first}/preview", status=404)
+    assert get(f"/photos/{first}/original") == original
+    assert first.encode() in get("/admin/photos?view=trash")
+    post(f"/admin/photos/{first}/restore", token)
+    assert len(json.loads(get("/api/photos"))["photos"]) == 2
     post("/admin", token, uploads_enabled="on")
     guest_denied("/api/photos")
     guest_denied(f"/photos/{second}/preview")
     assert len(json.loads(get("/api/photos"))["photos"]) == 2
-    print("Container verified: large phone JPEGs, unchanged originals, website URL and QR updates, folder selection, and gallery privacy.")
+    assert b"phone.jpeg" in get("/admin/photos")
+    print("Container verified: uploads, originals, QR updates, storage selection, gallery privacy, and confirmed photo deletion/restoration.")
 
 
 if __name__ == "__main__":

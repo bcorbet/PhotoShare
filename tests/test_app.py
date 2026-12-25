@@ -1,5 +1,7 @@
 import io
+from contextlib import closing
 from pathlib import Path
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -28,6 +30,13 @@ class AlbumTests(unittest.TestCase):
     def login(self):
         self.client.get("/admin/login")
         return self.client.post("/admin/login", data={"csrf": self.token(), "password": "test-host-password"})
+
+    def delete(self, photo_id, client=None, confirm=True):
+        client = client or self.client
+        data = {"csrf": self.token(client)}
+        if confirm:
+            data["confirm"] = "delete"
+        return client.post(f"/admin/photos/{photo_id}/delete", data=data)
 
     def image(self, image_format="JPEG", orientation=False):
         output = io.BytesIO()
@@ -374,6 +383,7 @@ class AlbumTests(unittest.TestCase):
         conn = sqlite3.connect(Path(self.folder.name) / "album.sqlite3")
         with conn:
             conn.execute("ALTER TABLE photos DROP COLUMN folder")
+            conn.execute("ALTER TABLE photos DROP COLUMN deleted_at")
             conn.execute("DELETE FROM settings WHERE key='photo_folder'")
         conn.close()
         restarted = create_app(self.config).test_client()
@@ -404,6 +414,146 @@ class AlbumTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
             with host.get(f"/photos/{photo_id}/original") as response:
                 self.assertEqual(response.status_code, 200)
+
+    def test_admin_photo_manager_works_with_guest_gallery_off(self):
+        photo_id = self.upload(filename="wedding.jpeg").json["id"]
+        self.login()
+        self.client.get("/admin")
+        self.client.post("/admin", data={"csrf": self.token(), "uploads_enabled": "on"})
+        response = self.client.get("/admin/photos")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"wedding.jpeg", response.data)
+        self.assertIn(b"A guest &lt;script&gt;", response.data)
+        self.assertIn(b"Delete photo", response.data)
+        self.assertIn(b"Manage photos", self.client.get("/admin").data)
+        with self.client.get(f"/photos/{photo_id}/preview") as response:
+            self.assertEqual(response.status_code, 200)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/api/photos").status_code, 403)
+
+    def test_photo_delete_requires_explicit_confirmation(self):
+        photo_id = self.upload().json["id"]
+        self.login()
+        self.client.get("/admin")
+        response = self.client.get(f"/admin/photos/{photo_id}/delete")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Yes, delete photo", response.data)
+        self.assertIn(b"Cancel", response.data)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+        self.assertEqual(self.delete(photo_id, confirm=False).status_code, 400)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+        self.assertEqual(self.delete(photo_id).status_code, 302)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 0)
+
+    def test_deleted_photo_hidden_from_guests_and_files_preserved(self):
+        original = self.image().getvalue()
+        photo_id = self.upload(io.BytesIO(original)).json["id"]
+        self.login()
+        self.client.get("/admin")
+        self.assertEqual(self.delete(photo_id).status_code, 302)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/api/photos").json["photos"], [])
+        self.assertEqual(guest.get(f"/photos/{photo_id}/preview").status_code, 404)
+        self.assertEqual(guest.get(f"/photos/{photo_id}/original").status_code, 404)
+        self.assertNotIn(photo_id.encode(), self.client.get("/admin/photos").data)
+        trash = self.client.get("/admin/photos?view=trash")
+        self.assertIn(photo_id.encode(), trash.data)
+        self.assertIn(b"Restore photo", trash.data)
+        self.assertEqual((Path(self.folder.name) / "originals" / f"{photo_id}.jpg").read_bytes(), original)
+        self.assertTrue((Path(self.folder.name) / "previews" / f"{photo_id}.jpg").is_file())
+        with self.client.get(f"/photos/{photo_id}/original") as response:
+            self.assertEqual(response.data, original)
+
+    def test_delete_and_restore_are_persistent_and_idempotent(self):
+        photo_id = self.upload().json["id"]
+        self.login()
+        self.client.get("/admin")
+        self.assertEqual(self.delete(photo_id).status_code, 302)
+        # Simulate a photo that has already been in Trash for some time.
+        with closing(sqlite3.connect(Path(self.folder.name) / "album.sqlite3")) as conn:
+            conn.execute("UPDATE photos SET deleted_at=1001 WHERE id=?", (photo_id,))
+            conn.commit()
+        self.assertEqual(self.delete(photo_id).status_code, 302)
+        with closing(sqlite3.connect(Path(self.folder.name) / "album.sqlite3")) as conn:
+            self.assertEqual(conn.execute("SELECT deleted_at FROM photos WHERE id=?", (photo_id,)).fetchone()[0], 1001)
+        restarted = create_app(self.config).test_client()
+        self.assertEqual(restarted.get("/api/photos").json["photos"], [])
+        restarted.get("/admin/login")
+        restarted.post("/admin/login", data={"csrf": self.token(restarted), "password": "test-host-password"})
+        self.assertIn(photo_id.encode(), restarted.get("/admin/photos?view=trash").data)
+        for _ in range(2):
+            self.assertEqual(restarted.post(f"/admin/photos/{photo_id}/restore", data={"csrf": self.token(restarted)}).status_code, 302)
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/api/photos").json["photos"][0]["id"], photo_id)
+        with guest.get(f"/photos/{photo_id}/preview") as response:
+            self.assertEqual(response.status_code, 200)
+        self.assertNotIn(photo_id.encode(), restarted.get("/admin/photos?view=trash").data)
+        self.assertEqual(len(create_app(self.config).test_client().get("/api/photos").json["photos"]), 1)
+
+    def test_photo_management_requires_host_and_csrf(self):
+        photo_id = self.upload().json["id"]
+        self.assertEqual(self.client.get("/admin/photos").status_code, 302)
+        self.assertEqual(self.client.get(f"/admin/photos/{photo_id}/delete").status_code, 302)
+        self.assertEqual(self.delete(photo_id).status_code, 302)
+        self.assertEqual(self.client.post(f"/admin/photos/{photo_id}/restore", data={"csrf": self.token()}).status_code, 302)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+        self.login()
+        self.client.get("/admin")
+        self.assertEqual(self.client.post(f"/admin/photos/{photo_id}/delete", data={"confirm": "delete"}).status_code, 400)
+        self.assertEqual(self.client.post(f"/admin/photos/{photo_id}/restore").status_code, 400)
+        self.assertEqual(self.client.get(f"/admin/photos/{photo_id}/restore").status_code, 405)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+        self.assertEqual(self.delete("unknown-photo").status_code, 404)
+        self.assertEqual(self.client.post("/admin/photos/unknown-photo/restore", data={"csrf": self.token()}).status_code, 404)
+
+    def test_trash_keeps_storage_quota_and_missing_files_cannot_restore(self):
+        photo_id = self.upload().json["id"]
+        with closing(sqlite3.connect(Path(self.folder.name) / "album.sqlite3")) as conn:
+            stored_size = conn.execute("SELECT size FROM photos WHERE id=?", (photo_id,)).fetchone()[0]
+        self.login()
+        self.client.get("/admin")
+        self.delete(photo_id)
+        self.app.config["MAX_STORAGE_GB"] = (stored_size * 1.5) / 1024**3
+        self.assertEqual(self.upload().status_code, 507)
+        (Path(self.folder.name) / "previews" / f"{photo_id}.jpg").unlink()
+        response = self.client.post(f"/admin/photos/{photo_id}/restore", data={"csrf": self.token()})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.client.get("/api/photos").json["photos"], [])
+        self.assertIn(photo_id.encode(), self.client.get("/admin/photos?view=trash").data)
+
+    def test_delete_from_selected_folder_does_not_affect_other_photos(self):
+        legacy = self.upload().json["id"]
+        self.login()
+        self.client.get("/admin/storage")
+        self.storage_post("create", name="Wedding")
+        self.storage_post("select", "Wedding")
+        selected = self.upload().json["id"]
+        self.assertEqual(self.delete(selected).status_code, 302)
+        self.assertEqual([photo["id"] for photo in self.client.get("/api/photos").json["photos"]], [legacy])
+        root = Path(self.folder.name) / "photo-folders" / "Wedding"
+        self.assertTrue((root / "originals" / f"{selected}.jpg").is_file())
+        self.assertTrue((Path(self.folder.name) / "originals" / f"{legacy}.jpg").is_file())
+        self.assertEqual(self.client.post(f"/admin/photos/{selected}/restore", data={"csrf": self.token()}).status_code, 302)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 2)
+
+    def test_photo_manager_pagination_and_empty_states(self):
+        self.login()
+        self.client.get("/admin")
+        self.assertIn(b"Your first memory is on its way", self.client.get("/admin/photos").data)
+        self.assertIn(b"Nothing in Trash", self.client.get("/admin/photos?view=trash").data)
+        ids = [self.upload(filename=f"memory-{index}.jpg").json["id"] for index in range(26)]
+        self.delete(ids[0])
+        first = self.client.get("/admin/photos")
+        second = self.client.get("/admin/photos?page=2")
+        self.assertEqual(len(re.findall(rb"\bdata-delete-photo\b", first.data)), 24)
+        self.assertEqual(len(re.findall(rb"\bdata-delete-photo\b", second.data)), 1)
+        self.assertNotIn(ids[0].encode(), first.data + second.data)
+        self.assertIn(b"Page 2 of 2", second.data)
+        self.assertIn(b"Page 2 of 2", self.client.get("/admin/photos?page=999").data)
+        self.assertEqual(self.client.get("/admin/photos?view=invalid").status_code, 400)
+        self.assertEqual(self.client.get("/admin/photos?page=invalid").status_code, 400)
+        self.assertEqual(self.client.get("/admin/photos?page=1000001").status_code, 400)
+        self.assertIn(ids[0].encode(), self.client.get("/admin/photos?view=trash").data)
 
 
 if __name__ == "__main__":

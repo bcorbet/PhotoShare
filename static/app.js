@@ -119,6 +119,43 @@ if (lightbox) {
   const close = () => { lightbox.close(); document.querySelector('#lightbox-image').src = ''; lastPhotoButton?.focus(); };
   lightbox.querySelector('button').addEventListener('click', close);
   lightbox.addEventListener('click', event => { if (event.target === lightbox) close(); });
+  for (const link of document.querySelectorAll('[data-photo-preview]')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      lastPhotoButton = link;
+      const image = document.querySelector('#lightbox-image');
+      image.src = link.href;
+      image.alt = link.querySelector('img').alt;
+      document.querySelector('#lightbox-caption').textContent = link.dataset.caption;
+      lightbox.showModal();
+    });
+  }
+}
+
+const deleteDialog = document.querySelector('#delete-photo-dialog');
+if (deleteDialog) {
+  let deleteTrigger;
+  for (const link of document.querySelectorAll('[data-delete-photo]')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      deleteTrigger = link;
+      document.querySelector('#delete-photo-form').action = link.href;
+      document.querySelector('#delete-photo-page').value = link.dataset.page;
+      document.querySelector('#delete-photo-filename').textContent = link.dataset.filename;
+      document.querySelector('#delete-photo-image').src = link.dataset.preview;
+      deleteDialog.showModal();
+      document.querySelector('#cancel-photo-delete').focus();
+    });
+  }
+  document.querySelector('#cancel-photo-delete').addEventListener('click', () => deleteDialog.close());
+  deleteDialog.addEventListener('close', () => {
+    document.querySelector('#delete-photo-image').removeAttribute('src');
+    deleteTrigger?.focus();
+  });
+  document.querySelector('#delete-photo-form').addEventListener('submit', event => {
+    const button = event.submitter;
+    if (button) { button.disabled = true; button.textContent = 'Moving to Trash…'; }
+  });
 }
 
 async function loadGallery(reset = false) {
