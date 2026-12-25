@@ -92,7 +92,7 @@ if (form) {
     document.querySelector('#progress-wrap').hidden = true;
     const note = document.createElement('p');
     note.className = failures.length ? 'error' : 'success';
-    note.textContent = `${succeeded} photo${succeeded === 1 ? '' : 's'} saved. ${failures.length ? 'Only the photos below need another try.' : 'Thank you for sharing a little of the magic! ♡'}`;
+    note.textContent = `${succeeded} photo${succeeded === 1 ? '' : 's'} saved. ${failures.length ? 'Only the photos below need another try.' : 'Thank you for helping us remember our day! ♡'}`;
     status.append(note);
     for (const failure of failures) {
       const item = document.createElement('p');
