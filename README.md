@@ -13,7 +13,31 @@ A self-hosted wedding photo album for **Lindsay & Dylon · January 23, 2027**. G
 - Optional wedding access code, upload limits, storage cap, login throttling, CSRF protection, and a non-root Docker container.
 - SQLite metadata in a persistent app data folder, plus a selectable NAS photo library. No separate database server.
 
-## Start on your NAS with Docker Compose
+## Deploy a prebuilt image in Dockhand
+
+The registry image name is `ghcr.io/bcorbet/photoshare:latest`. It is built by the **Build and publish container** GitHub Actions workflow after app tests and a real Docker smoke test pass. Main-branch builds update `latest`; every build also gets an immutable `sha-<12-character-commit>` tag. Pushing a `v1.0.0` tag publishes `:1.0.0`. Images are built for Linux AMD64 and ARM64; the Docker smoke test runs on AMD64 with UID/GID `999:10`.
+
+In Dockhand, create a regular/local stack and paste the contents of [`compose.image.yaml`](compose.image.yaml). No Git checkout, build context, or Dockerfile is needed on the NAS. Add these stack variables for the UGREEN deployment:
+
+```env
+PUID=999
+PGID=10
+PORT=8088
+PHOTO_DATA_PATH=/volume2/docker/wedding-photos/data
+PHOTO_LIBRARY_PATH=/volume1/Media/Pictures
+SITE_URL=https://weddingphotos.corbet4.com
+COOKIE_SECURE=false
+```
+
+Add `ADMIN_PASSWORD` as a secret in Dockhand. Optional settings such as `GUEST_CODE`, `COUPLE_NAMES`, `WEDDING_DATE`, and the upload/storage limits work the same way as with a source build. `COOKIE_SECURE=false` allows the initial LAN HTTP test; change it to `true` and recreate the container once Caddy serves the public HTTPS address. The `user` entry in the Compose file applies the `PUID`/`PGID` values; environment variables alone do not change the image's runtime user.
+
+The first image must finish publishing before the NAS can pull it. GitHub creates new container packages as private, even if their source repository is public. For anonymous pulls, open the `photoshare` package under the `bcorbet` account, choose **Package settings → Change visibility → Public**, and confirm. Package visibility is independent of the source repository's visibility. For a private image instead, configure the `ghcr.io` registry in Dockhand with your GitHub username and a token with `read:packages` access. Never put registry tokens or passwords in the Compose file or Git repository.
+
+When replacing an existing Git-built deployment, stop the previous stack first so the port is free and only one instance uses the data directory. Keep both NAS bind-mount paths, the container UID/GID, and the admin password unchanged. Deploy the local image stack and verify `/healthz`, guest uploads, and host access. This keeps the database, session key, settings, and existing photos. The new stack may use a different name. Folder permissions still need to allow the selected NAS account to write.
+
+For updates, pull the new image and recreate/redeploy the container in Dockhand. Keep both NAS data folders. A restart alone keeps using the old image. Use a version or SHA tag instead of `latest` when you want to hold a tested release for the wedding.
+
+## Build from source on your NAS
 
 Requires Docker with the Compose plugin on a Linux x86-64 or ARM64 NAS. From a checkout of this folder:
 
@@ -153,7 +177,7 @@ To get a new checkout:
 git clone https://github.com/bcorbet/PhotoShare.git
 ```
 
-Configure NAS deployment separately. In Dockhand, use a Git-backed stack targeting branch `main` and the root `compose.yaml`, with image building enabled. Set passwords in Dockhand’s secret variables, and set NAS paths in the stack’s environment variables. Code is MIT licensed; uploaded photos remain their owners’ content.
+Configure NAS deployment separately. For a normal image-based Dockhand stack, use `compose.image.yaml`. For a Git-backed stack that builds on the NAS, use branch `main` and the root `compose.yaml`, with image building enabled. Set passwords in Dockhand’s secret variables, and set NAS paths in the stack’s environment variables. Code is MIT licensed; uploaded photos remain their owners’ content.
 
 ## Implementation references
 
