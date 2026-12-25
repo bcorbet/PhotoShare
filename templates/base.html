@@ -9,8 +9,9 @@
   <link rel="icon" href="{{ url_for('static', filename='heart.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="site-header">
     <a class="brand" href="/" aria-label="{{ couple }} home"><span class="brand-mark">{{ initials[0] if initials else '♡' }}{% if initials|length > 1 %}<span>&</span>{{ initials[1] }}{% endif %}</span><span class="brand-label">THE WEDDING ALBUM</span></a>
     <nav aria-label="Main navigation"><a href="/">Our day</a>{% if session.get('admin') %}<a href="/admin">Host dashboard</a>{% endif %}<span class="nav-date">{{ wedding_date }}</span></nav>

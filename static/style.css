@@ -835,93 +835,6 @@ dialog p {
   font-size:12px;
   color:#49523d;
 }
-.print-toolbar {
-  max-width:850px;
-  padding:25px;
-  margin:auto;
-  text-align:center;
-  font-size:13px;
-}
-.print-toolbar a {
-  margin-left:20px;
-}
-.print-sheet {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:20px;
-  width:190mm;
-  max-width:100%;
-  margin:15px auto 50px;
-  padding:0 10px;
-}
-.table-card {
-  border:1px solid #b8ad9c;
-  background:var(--white);
-  padding:32px 22px;
-  text-align:center;
-  min-height:245mm;
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-}
-.table-card h1 {
-  font-size:53px;
-  margin:20px 0;
-}
-.table-card>p {
-  font-family:var(--serif);
-  font-size:19px;
-}
-.table-card>.eyebrow {
-  font:9px var(--sans);
-  letter-spacing:1.5px;
-}
-.table-card img {
-  margin:12px auto;
-  max-width:100%;
-  height:auto;
-}
-.table-card .scan-note {
-  font-style:italic;
-  font-size:27px;
-}
-.scan-note span {
-  display:block;
-  font-size:24px;
-}
-.table-card .card-url,.table-card .card-code {
-  font:11px var(--sans);
-  overflow-wrap:anywhere;
-  max-width:100%;
-}
-.card-signature {
-  font:italic 25px var(--serif);
-  margin-top:auto;
-  padding-top:25px;
-}
-.card-signature small {
-  font:9px var(--sans);
-  display:block;
-  margin-top:10px;
-  letter-spacing:1px;
-}
-.ideas-card ul {
-  list-style:none;
-  text-align:left;
-  padding:0;
-  line-height:2.5;
-  font:15px/2.7 var(--serif);
-  margin:15px 0;
-}
-.ideas-card li:before {
-  content:'□';
-  margin-right:10px;
-  color:#998b77;
-}
-.ideas-card .thank-you {
-  font:italic 43px var(--serif);
-  margin:35px 0 12px;
-}
 [hidden] {
   display:none!important;
 }
@@ -1168,14 +1081,6 @@ dialog p {
   .auth-section {
     margin:65px auto;
   }
-  .print-sheet {
-    grid-template-columns:1fr;
-    width:95mm;
-  }
-  .print-toolbar a {
-    display:block;
-    margin:15px 0;
-  }
   .gallery-empty h3 {
     font-size:25px;
   }
@@ -1186,58 +1091,5 @@ dialog p {
   }
   * {
     transition:none!important;
-  }
-}
-@media print {
-  @page {
-    size:auto;
-    margin:10mm;
-  }
-  body {
-    background:white;
-    color:#222;
-  }
-  .site-header,.site-footer,.print-toolbar {
-    display:none;
-  }
-  .print-sheet {
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:5mm;
-    width:190mm;
-    max-width:100%;
-    margin:0;
-    padding:0;
-  }
-  .table-card {
-    min-height:245mm;
-    height:245mm;
-    break-inside:avoid;
-    padding:8mm 5mm;
-    background:white;
-  }
-  .table-card h1 {
-    font-size:44px;
-  }
-  .table-card>p {
-    font-size:16px;
-  }
-  .ideas-card ul {
-    font-size:13px;
-    line-height:2.6;
-  }
-  .table-card img {
-    width:45mm;
-    height:45mm;
-  }
-  .table-card .card-url {
-    font-size:9px;
-  }
-  .ideas-card .thank-you {
-    font-size:35px;
-    margin:25px 0 10px;
-  }
-  .card-signature {
-    font-size:22px;
   }
 }

@@ -1,0 +1,15 @@
+{% macro face(content, compact=False) -%}
+<section class="stationery-face face-{{ content }}{% if compact %} compact-face{% endif %}" data-print-face>
+  {% if content == 'qr' %}
+  <p class="face-eyebrow">HELP US REMEMBER EVERY MOMENT</p>
+  <h2 class="face-title">Our day,<em>{% if options.format == 'bookmark' %}through<br>your eyes.{% else %}through your eyes.{% endif %}</em></h2>
+  <div class="face-body"><img class="qr-code-artwork" src="/admin/qr.png" width="444" height="444" alt="Scan to upload your wedding photos"><div class="face-invitation"><p class="face-copy">Please share your photos with us!</p><p class="face-scan">Scan to share <span aria-hidden="true">♡</span></p>{% if guest_code %}<p class="face-code">Wedding code: {{ guest_code }}</p>{% endif %}</div></div>
+  {% else %}
+  <p class="face-eyebrow">A LITTLE PHOTO ADVENTURE</p><h2 class="face-title">I spy…</h2>
+  <ul class="face-ideas-list">{% if compact %}<li>Your table, together</li><li>Our first dance</li><li>A dance-floor legend</li><li>A happy tear</li><li>A sweet little moment</li><li>You, celebrating with us</li>{% else %}<li>A group photo of your table</li><li>{{ couple }}’s first dance</li><li>The most original outfit</li><li>A dance-floor legend</li><li>A silly face</li><li>Someone making a speech</li><li>Someone making a toast</li><li>Little kids dancing</li><li>People laughing</li><li>A sweet moment</li><li>A happy tear</li><li>A photo of you!</li>{% endif %}</ul>
+  <p class="face-thank-you">Thank you</p>
+  {% endif %}
+  <div class="face-signature">{{ couple }}<small>{{ wedding_date }}</small></div>
+  <p class="face-url" title="{{ site_url }}">{{ site_url }}</p>
+</section>
+{%- endmacro %}

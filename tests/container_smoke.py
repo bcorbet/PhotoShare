@@ -68,6 +68,11 @@ def main(base_url):
     post("/admin/site-url", token, site_url="https://weddingphotos.example.com/")
     assert get("/admin/qr.png") != qr_before
     assert b"https://weddingphotos.example.com" in get("/admin/print")
+    for layout in ("bookmark", "card-3x5", "card-4x6", "tent-3x5", "tent-4x6"):
+        printed = get("/admin/print?format=" + layout + "&paper=card")
+        assert b"https://weddingphotos.example.com" in printed
+        assert b"print-artwork" in printed
+    assert b".compact-face" in get("/static/print.css")
     post("/admin/storage", token, action="create", folder=".", name="CI wedding")
     post("/admin/storage", token, action="select", folder="CI wedding")
     second = upload(token)

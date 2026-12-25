@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import io
+import json
 import ipaddress
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ from pillow_heif import register_heif_opener
 import qrcode
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.utils import secure_filename
+from printing import CONTENTS, FORMATS, PAPERS, options_from, print_plan
 
 
 class InsufficientStorage(HTTPException):
@@ -506,8 +508,34 @@ def create_app(test_config=None):
     @app.get("/admin/print")
     @admin_required
     def print_card():
+        with db() as conn:
+            saved = conn.execute("SELECT value FROM settings WHERE key='print_preferences'").fetchone()
+        try:
+            defaults = json.loads(saved[0]) if saved else {}
+            if not isinstance(defaults, dict):
+                defaults = {}
+        except (ValueError, TypeError):
+            defaults = {}
+        try:
+            options = options_from(request.args, defaults)
+            plan = print_plan(options)
+        except ValueError as error:
+            abort(400, str(error))
         site_url = current_site_url()
-        return render_template("print.html", site_url=site_url, guest_code=app.config["GUEST_CODE"], local_url=is_loopback_url(site_url))
+        return render_template("print.html", site_url=site_url, guest_code=app.config["GUEST_CODE"], local_url=is_loopback_url(site_url),
+                               options=options, plan=plan, formats=FORMATS, papers=PAPERS, contents=CONTENTS)
+
+    @app.post("/admin/print/preferences")
+    @admin_required
+    def save_print_preferences():
+        try:
+            options = options_from(request.form)
+            print_plan(options)
+        except ValueError as error:
+            abort(400, str(error))
+        with db() as conn:
+            conn.execute("INSERT INTO settings (key, value) VALUES ('print_preferences', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(options),))
+        return redirect(url_for("print_card", saved=1))
 
     @app.errorhandler(HTTPException)
     def handle_error(error):

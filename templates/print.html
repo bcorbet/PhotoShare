@@ -1,6 +1,64 @@
 {% extends 'base.html' %}
-{% block title %}Print table cards · {{ couple }}{% endblock %}
+{% from 'print_faces.html' import face with context %}
+{% block title %}Print studio · {{ couple }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
+<script src="{{ url_for('static', filename='print.js') }}" defer></script>
+{% endblock %}
+{% block body_class %}print-studio format-{{ options.format }} paper-{{ options.paper }} page-{{ plan.page_name }} guides-{{ options.guides }}{% endblock %}
 {% block content %}
-<div class="print-toolbar"><p>Print on A4 or Letter paper at 100% scale. Cut along the card borders.</p>{% if local_url %}<p class="notice">Save a guest-accessible Website URL in the host dashboard before printing this code.</p>{% endif %}<button class="button" id="print-button">Print table cards ↗</button><a href="/admin">Back to dashboard</a></div>
-<div class="print-sheet"><article class="table-card"><p class="eyebrow">HELP US REMEMBER EVERY MOMENT</p><h1>Our day,<br><em>through<br>your eyes.</em></h1><p>Please share your photos with us!</p><img src="/admin/qr.png" width="190" height="190" alt="Scan to upload your wedding photos"><p class="scan-note">Scan to share <span>♡</span></p>{% if guest_code %}<p class="card-code">Wedding code: {{ guest_code }}</p>{% endif %}<p class="card-url">{{ site_url }}</p><div class="card-signature">{{ couple }}<small>{{ wedding_date }}</small></div></article><article class="table-card ideas-card"><p class="eyebrow">A LITTLE PHOTO ADVENTURE</p><h1>I spy…</h1><ul><li>A group photo of your table</li><li>{{ couple }}’s first dance</li><li>The most original outfit</li><li>A dance-floor legend</li><li>A silly face</li><li>Someone making a speech</li><li>Someone making a toast</li><li>Little kids dancing</li><li>People laughing</li><li>A sweet moment</li><li>A happy tear</li><li>A photo of you!</li></ul><p class="thank-you">Thank you</p><p class="eyebrow">FOR HELPING US CAPTURE OUR BIG DAY</p><div class="card-signature">{{ couple }}<small>Photo upload QR code on the other card</small></div></article></div>
+<section class="print-studio-shell" data-print-studio>
+  <header class="studio-heading">
+    <a class="text-link" href="/admin">← Back to host dashboard</a>
+    <p class="eyebrow">A LITTLE INVITATION TO SHARE</p><h1>Made for <em>your tables.</em></h1>
+    <p>Choose a layout, see how it looks, and print a little keepsake for your celebration.</p>
+  </header>
+  {% if local_url %}<p class="notice studio-notice">Save a guest-accessible Website URL in the host dashboard before printing this code.</p>{% endif %}
+  <div class="studio-layout">
+    <aside class="studio-controls panel" aria-label="Print settings">
+      <form method="get" id="print-options">
+        <label for="print-format">Format</label>
+        <select id="print-format" name="format">{% for key, format in formats.items() %}<option value="{{ key }}" {% if options.format == key %}selected{% endif %}>{{ format.label }}</option>{% endfor %}</select>
+        <label for="print-paper">Paper</label>
+        <select id="print-paper" name="paper">{% for key, label in papers.items() %}<option value="{{ key }}" {% if options.paper == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <label for="print-content">Content</label>
+        <select id="print-content" name="content">{% for key, label in contents.items() %}<option value="{{ key }}" {% if options.content == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <label for="print-guides">Cut and fold guides</label>
+        <select id="print-guides" name="guides"><option value="on" {% if options.guides == 'on' %}selected{% endif %}>Show guides</option><option value="off" {% if options.guides == 'off' %}selected{% endif %}>Hide guides</option></select>
+        <input type="hidden" name="preview" value="{{ options.preview }}">
+        <button class="button secondary apply-print-options">Update preview</button>
+      </form>
+      <dl class="print-dimensions"><dt>Whole card</dt><dd>{{ plan.spec.blank }}</dd>{% if plan.spec.folded %}<dt>Each folded face</dt><dd>{{ plan.spec.face }}</dd>{% endif %}<dt>Print output</dt><dd>{% if plan.actual_stock %}{{ plan.pages|length }} {{ 'page' if plan.pages|length == 1 else 'pages' }} · actual card size{% else %}{{ plan.capacity }} {{ 'tents' if plan.spec.folded else 'cards' }} per sheet · {{ plan.orientation|lower }}{% endif %}</dd></dl>
+      <button class="button studio-print-button" id="print-button">Print / Save PDF <span>↗</span></button>
+      <form method="post" action="{{ url_for('save_print_preferences') }}" class="print-defaults-form">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">{% for key, value in options.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <button class="text-button">Save these as my defaults</button>
+      </form>
+      {% if request.args.get('saved') %}<p class="success" role="status">Print preferences saved.</p>{% endif %}
+      <div class="print-help"><strong>For the right fit</strong><p>Print at <b>100% / Actual size</b>, with browser headers and footers off. Match the paper size and orientation above in the print dialog.</p>{% if plan.spec.folded %}<p>Print one side of the whole card, then fold across its middle. The upside-down half becomes the back face.</p>{% elif options.content == 'ideas' %}<p>QR and photo-ideas designs are separate cards{% if plan.actual_stock %} on separate pages{% endif %}; this layout does not automatically print both sides of one card.</p>{% endif %}{% if plan.actual_stock %}<p>Use a printer that supports this card size. Otherwise choose Letter or A4 and cut out the cards.</p>{% endif %}<p>Scan a printed sample before printing the full batch. This preview is scaled to your screen; the print output uses the dimensions shown.</p></div>
+    </aside>
+    <section class="studio-preview" aria-label="Print preview">
+      <div class="preview-heading"><div><p class="eyebrow">YOUR PRINT PREVIEW</p><h2>{{ plan.spec.label }}</h2></div>{% if plan.spec.folded %}<nav class="preview-mode" aria-label="Preview mode"><a href="{{ url_for('print_card', format=options.format, paper=options.paper, content=options.content, guides=options.guides, preview='sheet') }}" {% if options.preview == 'sheet' %}aria-current="page"{% endif %}>Print sheet</a><a href="{{ url_for('print_card', format=options.format, paper=options.paper, content=options.content, guides=options.guides, preview='folded') }}" {% if options.preview == 'folded' %}aria-current="page"{% endif %}>Folded tent</a></nav>{% endif %}</div>
+      <div class="preview-well">
+        <div class="preview-stage" data-print-stage>
+          <div class="print-canvas" data-print-canvas>
+            {% if plan.spec.folded %}<div class="folded-preview" {% if options.preview != 'folded' %}hidden{% endif %}>
+              <div class="tent-scene"><div class="tent-rig" id="tent-rig"><div class="tent-face tent-front">{{ face('qr', compact=True) }}</div><div class="tent-face tent-back">{{ face('ideas' if options.content == 'ideas' else 'qr', compact=True) }}</div></div></div>
+              <p class="folded-caption" id="tent-side-label">Front face · {{ plan.spec.face }}</p>
+            </div>{% endif %}
+            <div class="print-output" id="print-output" {% if options.preview == 'folded' %}hidden{% endif %}>
+              {% for cards in plan.pages %}<div class="print-page" data-print-page><div class="print-grid">
+                {% for content in cards %}<article class="print-artwork{% if plan.spec.folded %} folded-artwork{% endif %}" data-print-artwork>
+                  {% if plan.spec.folded %}<div class="flat-tent-back">{{ face('ideas' if options.content == 'ideas' else 'qr', compact=True) }}</div><div class="flat-tent-front">{{ face('qr', compact=True) }}</div>{% else %}{{ face(content) }}{% endif %}
+                </article>{% endfor %}
+              </div>{% if not plan.actual_stock and options.guides == 'on' %}<p class="sheet-legend">Cut the solid outlines{% if plan.spec.folded %} · Fold the dashed lines{% endif %} · {{ plan.spec.blank }} · Print at 100%</p>{% endif %}</div>{% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% if plan.spec.folded and options.preview == 'folded' %}<button type="button" class="button secondary turn-tent-button" id="turn-tent" data-face-size="{{ plan.spec.face }}">Show back face ↻</button>{% endif %}
+      <p class="preview-caption">QR destination: <span>{{ site_url }}</span></p>
+    </section>
+  </div>
+</section>
 {% endblock %}

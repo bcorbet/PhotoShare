@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --uid 1000 --gid 1000 --no-create-home wedding \
     && mkdir /data /photos \
     && chown wedding:wedding /data /photos
-COPY --chown=wedding:wedding app.py wsgi.py ./
+COPY --chown=wedding:wedding app.py wsgi.py printing.py ./
 COPY --chown=wedding:wedding templates ./templates
 COPY --chown=wedding:wedding static ./static
 USER wedding

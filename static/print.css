@@ -1,0 +1,152 @@
+.print-studio { --card-w:92.5mm; --card-h:245mm; --face-h:245mm; --page-w:8.5in; --page-h:11in; }
+.format-card-3x5,.format-tent-3x5 { --card-w:3in; --card-h:5in; --face-h:5in; }
+.format-card-4x6,.format-tent-4x6 { --card-w:4in; --card-h:6in; --face-h:6in; }
+.format-tent-3x5 { --face-h:2.5in; }
+.format-tent-4x6 { --face-h:3in; }
+.page-letter-landscape { --page-w:11in; --page-h:8.5in; }
+.page-a4-portrait { --page-w:210mm; --page-h:297mm; }
+.page-a4-landscape { --page-w:297mm; --page-h:210mm; }
+.paper-card { --page-w:var(--card-w); --page-h:var(--card-h); }
+.print-studio-shell { max-width:1320px; margin:auto; padding:36px 32px 65px; }
+.studio-heading { margin-bottom:32px; }
+.studio-heading .eyebrow { margin-top:32px; }
+.studio-heading h1 { font-size:clamp(36px,5vw,60px); margin:10px 0; }
+.studio-heading h1 em { font-weight:normal; }
+.studio-heading>p:last-child { color:var(--muted); }
+.studio-layout { display:grid; grid-template-columns:300px minmax(0,1fr); gap:32px; align-items:start; }
+.studio-controls { padding:24px; min-width:0; }
+.studio-preview { min-width:0; }
+.studio-controls label { display:block; margin-bottom:7px; }
+.studio-controls select { width:100%; margin-bottom:19px; padding:11px 9px; background:#fffefa; color:#383a31; border:1px solid #d7d2c7; border-radius:3px; font:inherit; font-size:14px; }
+.apply-print-options { width:100%; font-size:13px; }
+.print-dimensions { border-block:1px solid #ded9cf; padding:16px 0; margin:20px 0; font-size:13px; }
+.print-dimensions dt { color:#76766b; margin-top:10px; }
+.print-dimensions dt:first-child { margin-top:0; }
+.print-dimensions dd { margin:3px 0 0; }
+.studio-print-button { width:100%; justify-content:space-between; font-size:14px; }
+.print-defaults-form { text-align:center; margin:17px 0; }
+.print-defaults-form button { font-size:12px; }
+.print-help { font-size:12px; color:#727365; line-height:1.65; }
+.print-help strong { color:#36392f; }
+.preview-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+.preview-heading h2 { font-size:24px; margin:4px 0; }
+.preview-heading .eyebrow { font-size:9px; margin:0; }
+.preview-mode { display:flex; padding:4px; background:#eae6dc; border-radius:5px; font-size:12px; }
+.preview-mode a { padding:8px 10px; text-decoration:none; }
+.preview-mode a[aria-current] { background:#fffefa; border-radius:3px; box-shadow:0 1px 4px #0001; }
+.preview-well { padding:24px; background:#e7e2d7; border:1px solid #dcd6c9; border-radius:5px; overflow:hidden; }
+.preview-stage { width:100%; overflow:hidden; }
+.print-canvas { width:max-content; transform-origin:top left; }
+.print-output { display:flex; flex-direction:column; gap:24px; }
+.print-page { width:var(--page-w); height:var(--page-h); padding:6.35mm; box-sizing:border-box; background:white; position:relative; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 15px #322d2220; }
+.print-grid { display:grid; grid-template-columns:repeat(2,var(--card-w)); gap:5mm; }
+.paper-card .print-page { padding:0; }
+.paper-card .print-grid { grid-template-columns:var(--card-w); gap:0; }
+.print-artwork { width:var(--card-w); height:var(--card-h); position:relative; box-sizing:border-box; }
+.guides-on .print-artwork { outline:.4pt solid #a69d8c; }
+.guides-on .folded-artwork::after { content:''; position:absolute; left:0; right:0; top:50%; border-top:.6pt dashed #867a65; pointer-events:none; }
+.flat-tent-back,.flat-tent-front { height:50%; }
+.flat-tent-back { transform:rotate(180deg); }
+.sheet-legend { position:absolute; bottom:2mm; left:0; width:100%; text-align:center; font:6pt Arial,sans-serif; color:#777; margin:0; }
+.stationery-face { width:100%; height:100%; box-sizing:border-box; padding:8mm 5mm 5mm; background:#faf8f1; color:#383b32; text-align:center; display:flex; flex-direction:column; align-items:center; font-family:Georgia,'Times New Roman',serif; line-height:1.3; }
+.stationery-face p { margin:0; }
+.face-eyebrow { font:6.4pt Arial,sans-serif; letter-spacing:.11em; }
+.stationery-face .face-title { font:32pt/1.07 Georgia,serif; margin:8mm 0 6mm; letter-spacing:-.04em; }
+.face-title em { display:block; font-weight:normal; }
+.face-body { width:100%; }
+.qr-code-artwork { display:block; width:45mm; height:45mm; margin:0 auto; }
+.face-copy { font-size:11pt; padding:4mm 2mm 2mm; }
+.face-scan { font-size:19pt; font-style:italic; }
+.face-code { font:8pt/1.4 Arial,sans-serif; padding-top:2mm; overflow-wrap:anywhere; }
+.face-signature { width:100%; margin-top:auto; padding-top:3mm; font-size:16pt; }
+.face-signature small { display:block; font:7pt/1.5 Arial,sans-serif; letter-spacing:.06em; margin-top:1.5mm; }
+.stationery-face .face-url { font:6.3pt/1.4 Arial,sans-serif; width:100%; margin-top:3mm; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.face-ideas-list { width:100%; list-style:none; text-align:left; margin:2mm 0; padding:0; font-size:10pt; line-height:2.05; }
+.face-ideas-list li::before { content:'□'; margin-right:2mm; }
+.face-thank-you { font-size:25pt; font-style:italic; padding-top:5mm; }
+.format-card-3x5 .stationery-face { padding:4.5mm; }
+.format-card-3x5 .face-eyebrow { font-size:5.3pt; }
+.format-card-3x5 .face-title { font-size:21pt; margin:4mm 0; }
+.format-card-3x5 .qr-code-artwork { width:1.32in; height:1.32in; }
+.format-card-3x5 .face-copy { font-size:9pt; padding:2mm 0 1mm; }
+.format-card-3x5 .face-scan { font-size:14pt; }
+.format-card-3x5 .face-code { font-size:7pt; }
+.format-card-3x5 .face-signature { font-size:13pt; padding-top:2mm; }
+.format-card-3x5 .face-signature small { font-size:6pt; }
+.format-card-3x5 .face-url { font-size:5.4pt; margin-top:2mm; }
+.format-card-3x5 .face-ideas-list { font-size:8pt; line-height:1.55; margin:0; }
+.format-card-3x5 .face-thank-you { font-size:18pt; padding-top:2mm; }
+.format-card-4x6 .stationery-face { padding:5.5mm; }
+.format-card-4x6 .face-title { font-size:28pt; margin:5mm 0; }
+.format-card-4x6 .qr-code-artwork { width:1.7in; height:1.7in; }
+.format-card-4x6 .face-copy { font-size:10pt; padding:3mm 0 1mm; }
+.format-card-4x6 .face-scan { font-size:17pt; }
+.format-card-4x6 .face-signature { font-size:16pt; }
+.format-card-4x6 .face-ideas-list { font-size:10pt; line-height:1.7; margin:0; }
+.format-card-4x6 .face-thank-you { font-size:22pt; padding-top:3mm; }
+.compact-face { padding:3.3mm; }
+.compact-face .face-eyebrow { font-size:5pt; }
+.stationery-face.compact-face .face-title { font-size:14pt; margin:2mm 0; }
+.compact-face .face-body { display:flex; align-items:center; gap:2mm; }
+.compact-face .qr-code-artwork { width:1.02in; height:1.02in; flex:none; margin:0; }
+.compact-face .face-copy { font-size:7.5pt; padding:0 0 1mm; }
+.compact-face .face-scan { font-size:10pt; }
+.compact-face .face-code { font-size:6pt; padding-top:1mm; }
+.compact-face .face-signature { font-size:9.5pt; padding-top:1.5mm; }
+.compact-face .face-signature small { font-size:5.5pt; margin-top:.5mm; }
+.compact-face .face-url { font-size:5pt; margin-top:1mm; }
+.compact-face .face-ideas-list { font-size:7.5pt; line-height:1.4; margin:0; }
+.compact-face .face-thank-you { font-size:15pt; padding-top:1mm; }
+.format-tent-4x6 .compact-face { padding:4.5mm; }
+.format-tent-4x6 .face-eyebrow { font-size:6pt; }
+.format-tent-4x6 .face-title { font-size:18pt; margin:2.5mm 0; }
+.format-tent-4x6 .qr-code-artwork { width:1.28in; height:1.28in; }
+.format-tent-4x6 .face-copy { font-size:9pt; }
+.format-tent-4x6 .face-scan { font-size:14pt; }
+.format-tent-4x6 .face-code { font-size:7pt; }
+.format-tent-4x6 .face-signature { font-size:12pt; }
+.format-tent-4x6 .face-signature small { font-size:6.5pt; }
+.format-tent-4x6 .face-url { font-size:6pt; }
+.format-tent-4x6 .face-ideas-list { font-size:9pt; line-height:1.45; }
+.format-tent-4x6 .face-thank-you { font-size:18pt; }
+.folded-preview { width:calc(var(--card-w) + 1in); padding:20px 0; }
+.tent-scene { width:var(--card-w); height:var(--face-h); margin:20px auto; perspective:900px; }
+.tent-rig { width:100%; height:100%; transform-style:preserve-3d; transform:rotateY(-25deg); transition:transform .7s; }
+.tent-rig.show-back { transform:rotateY(155deg); }
+.tent-face { position:absolute; inset:0; transform-origin:top center; backface-visibility:hidden; box-shadow:3px 12px 20px #332c2430; }
+.tent-front { transform:rotateX(16deg); }
+.tent-back { transform:rotateY(180deg) rotateX(16deg); }
+.folded-caption { text-align:center; font-size:13px; margin:24px 0 0; color:#635d51; }
+.turn-tent-button { display:flex; margin:18px auto 0; font-size:13px; }
+.preview-caption { font-size:12px; color:#77766b; overflow-wrap:anywhere; }
+@page letter-portrait { size:letter portrait; margin:0; }
+@page letter-landscape { size:letter landscape; margin:0; }
+@page a4-portrait { size:A4 portrait; margin:0; }
+@page a4-landscape { size:A4 landscape; margin:0; }
+@page stock-3x5 { size:3in 5in; margin:0; }
+@page stock-4x6 { size:4in 6in; margin:0; }
+@page stock-bookmark { size:92.5mm 245mm; margin:0; }
+.page-letter-portrait .print-page { page:letter-portrait; }
+.page-letter-landscape .print-page { page:letter-landscape; }
+.page-a4-portrait .print-page { page:a4-portrait; }
+.page-a4-landscape .print-page { page:a4-landscape; }
+.page-stock-3x5 .print-page { page:stock-3x5; }
+.page-stock-4x6 .print-page { page:stock-4x6; }
+.page-stock-bookmark .print-page { page:stock-bookmark; }
+@media(max-width:950px) {
+ .studio-layout { grid-template-columns:minmax(0,1fr); }
+ .studio-controls { max-width:none; }
+}
+@media(max-width:600px) {
+ .print-studio-shell { padding:24px 16px; }
+ .preview-well { padding:12px; }
+}
+@media print {
+ html,body.print-studio { margin:0!important; padding:0!important; background:white; }
+ .site-header,.site-footer,.studio-heading,.studio-notice,.studio-controls,.preview-heading,.preview-caption,.turn-tent-button,.folded-preview { display:none!important; }
+ .print-studio-shell,.studio-layout,.studio-preview,.preview-well,.preview-stage,.print-canvas,.print-output { display:block!important; width:auto; max-width:none; margin:0; padding:0; border:0; border-radius:0; background:none; overflow:visible; }
+ .print-canvas { transform:none!important; }
+ .preview-stage { height:auto!important; }
+ .print-page { margin:0; box-shadow:none; break-after:page; break-inside:avoid; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+ .print-page:last-child { break-after:auto; }
+}
