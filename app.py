@@ -206,11 +206,15 @@ def create_app(test_config=None):
                 abort(413, f"Each photo must be under {app.config['MAX_FILE_MB']} MB.")
             with Image.open(temporary) as image:
                 image_format = image.format
-                extension = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic"}.get(image_format)
+                # Phone JPEGs may contain an auxiliary image (e.g. an HDR map).
+                # Pillow identifies these JPEG containers as MPO.
+                extension = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "HEIF": ".heic"}.get(image_format)
                 if not extension:
-                    abort(415, "Please choose a JPG, PNG, WebP, or HEIC photo.")
+                    abort(415, f"This {image_format or 'unknown'} image isn’t supported. Please choose a JPG, PNG, WebP, or HEIC photo.")
                 image.verify()
             with Image.open(temporary) as image:
+                # Display the main photograph, preserving every frame in the original.
+                image.seek(0)
                 image.load()
                 image.thumbnail((1600, 1600))
                 display = ImageOps.exif_transpose(image).convert("RGB")

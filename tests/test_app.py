@@ -167,6 +167,33 @@ class AlbumTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
 
+    def test_standard_jpeg_filename(self):
+        self.assertEqual(self.upload(filename="IMG_0130.jpeg").status_code, 201)
+
+    def test_phone_mpo_jpeg_preserves_original_and_previews_primary_image(self):
+        stream = io.BytesIO()
+        primary = Image.new("RGB", (120, 80), "red")
+        auxiliary = Image.new("RGB", (30, 20), "gray")
+        primary.save(stream, "MPO", save_all=True, append_images=[auxiliary])
+        original = stream.getvalue()
+        stream.seek(0)
+        with Image.open(stream) as image:
+            self.assertEqual(image.format, "MPO")
+            self.assertEqual(image.n_frames, 2)
+        response = self.upload(io.BytesIO(original), "IMG_0130.jpeg")
+        self.assertEqual(response.status_code, 201, response.json)
+        photo_id = response.json["id"]
+        self.assertEqual((Path(self.folder.name) / "originals" / f"{photo_id}.jpg").read_bytes(), original)
+        with self.client.get(f"/photos/{photo_id}/preview") as response:
+            with Image.open(io.BytesIO(response.data)) as image:
+                self.assertEqual(image.format, "JPEG")
+                self.assertEqual(image.size, (120, 80))
+                red, green, blue = image.getpixel((60, 40))
+                self.assertGreater(red, 240)
+                self.assertLess(green, 15)
+                self.assertLess(blue, 15)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+
     def test_gallery_pagination(self):
         for _ in range(26):
             self.assertEqual(self.upload().status_code, 201)

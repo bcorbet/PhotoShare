@@ -5,7 +5,7 @@ A self-hosted wedding photo album for **Lindsay & Dylon · January 23, 2027**. G
 ## Included
 
 - Multiple-photo selection, drag and drop, upload progress, optional name and note, and retry of failed files.
-- JPG, PNG, WebP, and iPhone HEIC support. Videos are not supported in this version.
+- JPG (including multi-image phone JPEGs detected as MPO), PNG, WebP, and iPhone HEIC support. Videos are not supported in this version.
 - Original files preserved, plus smaller, correctly oriented JPEG previews without EXIF location metadata.
 - Shared gallery with full-screen previews. **Hosts can turn the guest gallery on or off in admin settings**, and can also pause uploads. Both switches survive restarts.
 - Password-protected host dashboard, individual original downloads, QR image download, and printable table cards with an “I spy” photo checklist.
