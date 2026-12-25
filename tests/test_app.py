@@ -1,7 +1,9 @@
 import io
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 from app import create_app
@@ -210,6 +212,126 @@ class AlbumTests(unittest.TestCase):
         files = list((Path(self.folder.name) / "originals").iterdir())
         self.assertEqual(len(files), 1)
         self.assertRegex(files[0].name, r"^[a-f0-9]{32}\.jpg$")
+
+    def storage_post(self, action, folder=".", **extra):
+        return self.client.post("/admin/storage", data={"csrf": self.token(), "action": action, "folder": folder, **extra})
+
+    def test_storage_picker_requires_host_login_and_csrf(self):
+        self.assertEqual(self.client.get("/admin/storage").status_code, 302)
+        self.assertEqual(self.storage_post("select").status_code, 302)
+        self.login()
+        self.client.get("/admin/storage")
+        self.assertEqual(self.client.post("/admin/storage", data={"action": "select", "folder": "."}).status_code, 400)
+        self.assertEqual(self.client.get("/admin/storage").status_code, 200)
+
+    def test_storage_change_preserves_old_photos_and_survives_restart(self):
+        old = self.upload().json["id"]
+        self.login()
+        self.client.get("/admin/storage")
+        root = Path(self.folder.name) / "photo-folders"
+        for name in ("Ceremony", "Reception"):
+            response = self.storage_post("create", name=name)
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue((root / name).is_dir())
+            self.assertEqual(self.client.get(response.location).status_code, 200)
+        self.assertEqual(self.storage_post("select", "Ceremony").status_code, 302)
+        ceremony = self.upload().json["id"]
+        self.assertTrue((root / "Ceremony" / "originals" / f"{ceremony}.jpg").is_file())
+        self.assertEqual(self.storage_post("select", "Reception").status_code, 302)
+        reception = self.upload().json["id"]
+        self.assertTrue((root / "Reception" / "originals" / f"{reception}.jpg").is_file())
+        for photo_id in (old, ceremony, reception):
+            with self.client.get(f"/photos/{photo_id}/preview") as response:
+                self.assertEqual(response.status_code, 200)
+            with self.client.get(f"/photos/{photo_id}/original") as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.data.startswith(b"\xff\xd8"))
+        restarted = create_app(self.config).test_client()
+        restarted.get("/")
+        new = self.upload(client=restarted).json["id"]
+        self.assertTrue((root / "Reception" / "originals" / f"{new}.jpg").is_file())
+        self.assertTrue((Path(self.folder.name) / "originals" / f"{old}.jpg").is_file())
+        self.assertEqual(len(restarted.get("/api/photos").json["photos"]), 4)
+
+    def test_storage_picker_blocks_traversal_files_and_symlinks(self):
+        self.login()
+        self.client.get("/admin/storage")
+        root = Path(self.folder.name) / "photo-folders"
+        (root / "file.txt").write_text("Not a folder")
+        with tempfile.TemporaryDirectory() as external:
+            (root / "linked").symlink_to(external, target_is_directory=True)
+            (root / "Allowed").mkdir()
+            (root / "Allowed" / "escape").symlink_to(external, target_is_directory=True)
+            for forbidden in ("..", "../originals", external, "linked", "Allowed/escape", "originals", ".hidden", "folder\\outside"):
+                with self.subTest(folder=forbidden):
+                    self.assertEqual(self.storage_post("select", forbidden).status_code, 400)
+                    self.assertEqual(self.client.get("/admin/storage", query_string={"folder": forbidden}).status_code, 400)
+            self.assertEqual(self.storage_post("select", "file.txt").status_code, 404)
+            self.assertEqual(self.storage_post("select", "missing").status_code, 404)
+            page = self.client.get("/admin/storage").data
+            self.assertNotIn(b">linked<", page)
+            self.assertNotIn(b"file.txt", page)
+            self.assertEqual(list(Path(external).iterdir()), [])
+
+    def test_storage_permission_failure_keeps_previous_destination(self):
+        self.login()
+        self.client.get("/admin/storage")
+        self.storage_post("create", name="Restricted")
+        with patch("app.tempfile.TemporaryFile", side_effect=PermissionError("Read-only NAS folder")):
+            response = self.storage_post("select", "Restricted")
+        self.assertEqual(response.status_code, 503)
+        photo_id = self.upload().json["id"]
+        self.assertTrue((Path(self.folder.name) / "originals" / f"{photo_id}.jpg").is_file())
+        self.assertIn(b"Original app data folder", self.client.get("/admin/storage").data)
+
+    def test_storage_folder_creation_and_switching_back(self):
+        self.login()
+        self.client.get("/admin/storage")
+        for name in ("../escape", "/absolute", ".hidden", "previews", "temporary", "", "a" * 81):
+            self.assertEqual(self.storage_post("create", name=name).status_code, 400)
+        self.assertEqual(self.storage_post("create", name="Wedding & friends").status_code, 302)
+        self.assertEqual(self.storage_post("create", name="Wedding & friends").status_code, 409)
+        self.assertEqual(self.storage_post("select", "Wedding & friends").status_code, 302)
+        self.assertIn(b"Wedding &amp; friends", self.client.get("/admin/storage").data)
+        self.assertEqual(self.storage_post("select", "").status_code, 302)
+        photo_id = self.upload().json["id"]
+        self.assertTrue((Path(self.folder.name) / "originals" / f"{photo_id}.jpg").is_file())
+
+    def test_legacy_database_migrates_without_moving_photos(self):
+        photo_id = self.upload().json["id"]
+        conn = sqlite3.connect(Path(self.folder.name) / "album.sqlite3")
+        with conn:
+            conn.execute("ALTER TABLE photos DROP COLUMN folder")
+            conn.execute("DELETE FROM settings WHERE key='photo_folder'")
+        conn.close()
+        restarted = create_app(self.config).test_client()
+        restarted.get("/")
+        self.assertEqual(restarted.get("/api/photos").json["photos"][0]["id"], photo_id)
+        with restarted.get(f"/photos/{photo_id}/preview") as response:
+            self.assertEqual(response.status_code, 200)
+        newer = self.upload(client=restarted).json["id"]
+        for item in (photo_id, newer):
+            self.assertTrue((Path(self.folder.name) / "originals" / f"{item}.jpg").is_file())
+
+    def test_separate_nas_mount_is_used_for_every_upload_file(self):
+        old = self.upload().json["id"]
+        with tempfile.TemporaryDirectory() as mounted_folder:
+            app = create_app({**self.config, "PHOTO_STORAGE_ROOT": mounted_folder, "PHOTO_STORAGE_LABEL": "/NAS/Wedding photos"})
+            host = app.test_client()
+            host.get("/admin/login")
+            host.post("/admin/login", data={"csrf": self.token(host), "password": "test-host-password"})
+            host.get("/admin/storage")
+            response = host.post("/admin/storage", data={"csrf": self.token(host), "action": "select", "folder": "."})
+            self.assertEqual(response.status_code, 302)
+            photo_id = self.upload(client=host).json["id"]
+            self.assertTrue((Path(mounted_folder) / "originals" / f"{photo_id}.jpg").is_file())
+            self.assertTrue((Path(mounted_folder) / "previews" / f"{photo_id}.jpg").is_file())
+            self.assertEqual(list((Path(mounted_folder) / "temporary").iterdir()), [])
+            self.assertIn(b"/NAS/Wedding photos", host.get("/admin/storage").data)
+            with host.get(f"/photos/{old}/preview") as response:
+                self.assertEqual(response.status_code, 200)
+            with host.get(f"/photos/{photo_id}/original") as response:
+                self.assertEqual(response.status_code, 200)
 
 
 if __name__ == "__main__":

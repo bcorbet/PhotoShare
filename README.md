@@ -9,8 +9,9 @@ A self-hosted wedding photo album for **Lindsay & Dylon · January 23, 2027**. G
 - Original files preserved, plus smaller, correctly oriented JPEG previews without EXIF location metadata.
 - Shared gallery with full-screen previews. **Hosts can turn the guest gallery on or off in admin settings**, and can also pause uploads. Both switches survive restarts.
 - Password-protected host dashboard, individual original downloads, QR image download, and printable table cards with an “I spy” photo checklist.
+- Admin folder picker to browse/create a NAS photo folder and choose where new uploads are saved. Existing photos keep their locations and stay in the gallery.
 - Optional wedding access code, upload limits, storage cap, login throttling, CSRF protection, and a non-root Docker container.
-- SQLite metadata and files in one persistent data folder. No separate database server.
+- SQLite metadata in a persistent app data folder, plus a selectable NAS photo library. No separate database server.
 
 ## Start on your NAS with Docker Compose
 
@@ -24,19 +25,20 @@ Edit `.env`:
 
 1. Set `ADMIN_PASSWORD` to a long, unique password. The container will not start with an empty password.
 2. Set `SITE_URL` to the **exact address guests can reach**, such as `https://photos.yourdomain.com`. This determines the printed QR code. Use a dedicated hostname at `/`, not a URL subpath.
-3. Set `PHOTO_DATA_PATH` to a local NAS folder if desired, such as `/volume1/docker/wedding-photos/data`.
-4. Set `GUEST_CODE` if you want to restrict the album to guests who know a code. Without a code, anyone with the URL can upload and, if enabled, see the gallery.
-5. For HTTPS, set `COOKIE_SECURE=true`.
+3. Set `PHOTO_DATA_PATH` to an app data folder, such as `/volume1/docker/wedding-photos/data`. This holds the database, settings, and photos saved before a library folder is selected.
+4. Set `PHOTO_LIBRARY_PATH` to the **parent NAS folder you want to browse in admin**, such as `/volume1/WeddingPhotos`. Use a separate folder from the app data directory. You can choose/create subfolders within this parent after signing in.
+5. Set `GUEST_CODE` if you want to restrict the album to guests who know a code. Without a code, anyone with the URL can upload and, if enabled, see the gallery.
+6. For HTTPS, set `COOKIE_SECURE=true`.
 
-Prepare the data folder. The container runs as UID/GID **1000:1000**, so grant that account read/write permission using your NAS permissions UI, or on a Linux NAS:
+Prepare both folders. The container runs as UID/GID **1000:1000**, so grant that account read/write permission using your NAS permissions UI, or on a Linux NAS with the default relative paths:
 
 ```sh
-mkdir -p data
-sudo chown 1000:1000 data
+mkdir -p data photos
+sudo chown 1000:1000 data photos
 docker compose up -d --build
 ```
 
-If using a different `PHOTO_DATA_PATH`, prepare that directory instead. Use NAS ACLs or adjust the Dockerfile UID/GID if your NAS uses a different account. Keep this folder writable only by trusted NAS accounts.
+If using custom paths, prepare those directories instead. Use NAS ACLs or adjust the Dockerfile UID/GID if your NAS uses a different account. Keep these folders writable only by trusted NAS accounts. Existing subfolders selected in admin must also allow read/write access.
 
 Open `http://YOUR-NAS-IP:8080`, then `/admin` to sign in with `ADMIN_PASSWORD`. Toggle the guest gallery, view photos, and print your table cards there. The guest gallery starts enabled. Turn it off before sharing if you want a private collection.
 
@@ -47,6 +49,20 @@ docker compose up -d --build
 ```
 
 `docker compose down` stops the service; the bind-mounted data folder remains intact. Never delete that folder to update the app.
+
+## Choose where photos are saved
+
+In **Admin → Photo storage → Choose photo folder**:
+
+1. Browse into an existing folder, or enter a new folder name and click **Create folder**.
+2. Click **Save new photos here**. The app checks that it can create/write its photo subfolders before saving the setting.
+3. Future uploads go into that folder’s `originals/` and `previews/` subfolders. In-progress uploads may finish in the previously selected folder.
+
+The selection persists across restarts. Existing photos stay in their original folders and remain accessible in the gallery and host downloads. You can switch back using **Use original app data folder**. Choosing an existing NAS folder does not import unrelated photos from that folder into the album.
+
+The picker is limited to the parent mounted through `PHOTO_LIBRARY_PATH` (seen as `/photos` inside Docker). It lists directories, excludes the app’s managed subfolders, and rejects symlinks and paths outside that parent. To make another parent available, update `PHOTO_LIBRARY_PATH` in `.env` and recreate the container. Keep the mount and existing directory tree stable after uploads have been saved: if you change the parent path, existing photo subfolders must remain accessible at their recorded relative paths. Admin selection does not move or copy photos between folders.
+
+For an existing deployment, keep `PHOTO_DATA_PATH` unchanged, add/prepare `PHOTO_LIBRARY_PATH`, and rebuild. The database upgrades automatically; existing originals and gallery previews remain in place. Until you choose a library folder, uploads continue in the original app data folder.
 
 ## Reach the album from guests’ phones
 
@@ -65,8 +81,11 @@ Before printing, set `SITE_URL`, recreate the container, and scan the code with 
 | `COUPLE_NAMES` | `Lindsay & Dylon` | Display names |
 | `WEDDING_DATE` | `January 23, 2027` | Display date |
 | `PORT` | `8080` | Host listening port |
-| `PHOTO_DATA_PATH` | `./data` | NAS bind-mount path, Compose only |
+| `PHOTO_DATA_PATH` | `./data` | App metadata and original photo folder, Compose only |
+| `PHOTO_LIBRARY_PATH` | `./photos` | NAS parent folder available in the admin picker, Compose only |
 | `DATA_DIR` | `./data` locally; `/data` in Docker | Application storage directory |
+| `PHOTO_STORAGE_ROOT` | `DATA_DIR/photo-folders` locally; `/photos` in Compose | Allowed root for the folder picker |
+| `PHOTO_STORAGE_LABEL` | Root path locally; `PHOTO_LIBRARY_PATH` in Compose | Host-visible label for the mounted NAS parent |
 | `GUEST_CODE` | Empty | Optional guest code |
 | `COOKIE_SECURE` | `false` | Require HTTPS for session cookies |
 | `MAX_FILE_MB` | `30` | Maximum original file size |
@@ -100,9 +119,14 @@ data/
   originals/          # Untouched uploaded originals, UUID filenames
   previews/           # Browser-friendly JPEGs, stripped of EXIF
   temporary/          # In-progress uploads
+photos/               # PHOTO_LIBRARY_PATH; available in the admin folder picker
+  Lindsay and Dylon/  # Example folder selected in admin
+    originals/        # Untouched uploaded originals
+    previews/         # Browser-friendly JPEG previews
+    temporary/        # In-progress uploads for this folder
 ```
 
-Back up the **whole data directory**, preferably with the container stopped for a consistent copy. Originals retain camera metadata, including location when present. Only hosts can download originals through the app; guests see previews when the gallery is enabled. Turning the gallery off blocks future gallery and preview requests, but cannot revoke photos someone already saved. The storage cap covers committed photo files, not database files or concurrent uploads; leave extra free NAS space. Interrupted processes may leave temporary or orphaned files, which count toward actual disk use even though not in the tracked cap.
+Back up **the whole app data directory and every selected photo folder in the library**, preferably with the container stopped for a consistent copy. Local development uses `data/photo-folders/` as the picker root unless `PHOTO_STORAGE_ROOT` is set. Originals retain camera metadata, including location when present. Only hosts can download originals through the app; guests see previews when the gallery is enabled. Turning the gallery off blocks future gallery and preview requests, but cannot revoke photos someone already saved. The storage cap covers committed photo files across all selected folders, not database files or concurrent uploads; leave extra free NAS space. Interrupted processes may leave temporary or orphaned files, which count toward actual disk use even though not in the tracked cap.
 
 Host passwords and optional guest codes are deployment secrets. Changing one does not invalidate existing sessions. To invalidate all sessions, stop the app, delete `data/.session-key`, and restart. Uploaded names/notes are guest-provided and shown without moderation when the gallery is on. Hosts can pause uploads or hide the gallery. Photo deletion, bulk ZIP downloads, deduplication, and video uploads are not implemented in this initial release; originals can be copied directly from the NAS.
 

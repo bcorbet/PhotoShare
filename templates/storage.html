@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Photo storage · {{ couple }}{% endblock %}
+{% block content %}
+<section class="dashboard storage-dashboard">
+  <a class="text-link" href="/admin">← Back to host dashboard</a>
+  <p class="eyebrow">A HOME FOR YOUR MEMORIES</p>
+  <h1>Choose your <em>photo folder.</em></h1>
+  <p>Browse the NAS folders available to this app, or create a folder for your celebration.</p>
+  <div class="notice"><strong>Currently saving to:</strong> <span class="folder-path">{{ current }}</span><br>Changing this setting applies to future uploads. Existing photos stay in their original folders and remain available in the album.</div>
+  {% if request.args.get('saved') %}<p class="success" role="status">Your photo storage location has been saved.</p>{% endif %}
+  <div class="admin-columns">
+    <section class="panel folder-browser" aria-labelledby="folders-title">
+      <p class="eyebrow">AVAILABLE PHOTO FOLDERS</p>
+      <h2 id="folders-title">Find a <em>place.</em></h2>
+      <p class="folder-path"><a href="{{ url_for('storage') }}">{{ root_label }}</a>{% if relative != '.' %} / {{ relative }}{% endif %}</p>
+      <nav class="folder-list" aria-label="Photo folders">
+        {% if parent is not none %}<a href="{{ url_for('storage', folder=parent) }}">↑ Parent folder</a>{% endif %}
+        {% for child in children %}<a href="{{ url_for('storage', folder=child.path) }}"><span aria-hidden="true">▱</span> {{ child.name }} <span aria-hidden="true">→</span></a>{% else %}<p class="subtle">No subfolders here. You can use this folder or create a new one.</p>{% endfor %}
+      </nav>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf() }}">
+        <input type="hidden" name="action" value="select">
+        <input type="hidden" name="folder" value="{{ relative }}">
+        <button class="button">Save new photos here <span>✓</span></button>
+      </form>
+      <p class="subtle">The app checks that it can write here before saving your choice. It creates originals, previews, and temporary subfolders.</p>
+    </section>
+    <div>
+      <section class="panel">
+        <h2>A folder <em>of your own.</em></h2>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <input type="hidden" name="action" value="create">
+          <input type="hidden" name="folder" value="{{ relative }}">
+          <label>New folder name<input name="name" maxlength="80" required placeholder="Lindsay and Dylon Wedding" autocomplete="off"></label>
+          <p class="subtle">Created inside the folder you’re browsing. Then choose “Save new photos here” to use it.</p>
+          <button class="button secondary">Create folder <span>+</span></button>
+        </form>
+      </section>
+      <section class="panel storage-help">
+        <h3>Looking for another NAS folder?</h3>
+        <p>The folder picker can see only the NAS parent folder made available during Docker setup. Set <code>PHOTO_LIBRARY_PATH</code> to that parent folder, grant the app read/write access, and recreate the container to make it available here.</p>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <input type="hidden" name="action" value="select">
+          <input type="hidden" name="folder" value="">
+          <button class="text-button">Use original app data folder</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</section>
+{% endblock %}

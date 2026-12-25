@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import tempfile
 import time
 import uuid
 import warnings
@@ -36,6 +37,8 @@ def create_app(test_config=None):
     app = Flask(__name__)
     app.config.update(
         DATA_DIR=os.environ.get("DATA_DIR", str(Path(__file__).parent / "data")),
+        PHOTO_STORAGE_ROOT=os.environ.get("PHOTO_STORAGE_ROOT", ""),
+        PHOTO_STORAGE_LABEL=os.environ.get("PHOTO_STORAGE_LABEL", ""),
         ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", ""),
         GUEST_CODE=os.environ.get("GUEST_CODE", ""),
         SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080").rstrip("/"),
@@ -53,9 +56,14 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
-    data = Path(app.config["DATA_DIR"])
+    data = Path(app.config["DATA_DIR"]).resolve()
     for folder in (data, data / "originals", data / "previews", data / "temporary"):
         folder.mkdir(parents=True, exist_ok=True)
+    storage_root = Path(app.config["PHOTO_STORAGE_ROOT"] or data / "photo-folders").resolve()
+    storage_root.mkdir(parents=True, exist_ok=True)
+    if storage_root == data or storage_root.is_relative_to(data / "originals") or storage_root.is_relative_to(data / "previews") or storage_root.is_relative_to(data / "temporary") or data.is_relative_to(storage_root):
+        raise ValueError("PHOTO_STORAGE_ROOT must be separate from the app data and its managed photo directories")
+    storage_label = app.config["PHOTO_STORAGE_LABEL"] or str(storage_root)
     secret_file = data / ".session-key"
     # Exclusive creation keeps the cookie key stable across concurrent workers.
     try:
@@ -92,12 +100,58 @@ def create_app(test_config=None):
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             INSERT OR IGNORE INTO settings VALUES ('gallery_enabled', 'true');
             INSERT OR IGNORE INTO settings VALUES ('uploads_enabled', 'true');
+            INSERT OR IGNORE INTO settings VALUES ('photo_folder', '');
             CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
         """)
+        if "folder" not in {row["name"] for row in conn.execute("PRAGMA table_info(photos)")}:
+            conn.execute("ALTER TABLE photos ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
 
     def settings():
         with db() as conn:
-            return {row["key"]: row["value"] == "true" for row in conn.execute("SELECT * FROM settings")}
+            return {row["key"]: row["value"] == "true" for row in conn.execute("SELECT * FROM settings WHERE key IN ('gallery_enabled', 'uploads_enabled')")}
+
+    def active_folder():
+        with db() as conn:
+            return conn.execute("SELECT value FROM settings WHERE key='photo_folder'").fetchone()[0]
+
+    def browse_folder(value):
+        """Resolve only real directories inside the explicitly configured photo mount."""
+        if not value or Path(value).is_absolute() or "\\" in value or "\0" in value:
+            abort(400, "Choose a folder from the available photo folders.")
+        parts = Path(value).parts
+        if any(part == ".." or part.startswith(".") or part.casefold() in {"originals", "previews", "temporary"} for part in parts):
+            abort(400, "Choose a folder from the available photo folders.")
+        candidate = storage_root
+        for part in parts:
+            candidate = candidate / part
+            if candidate.is_symlink():
+                abort(400, "Linked folders cannot be selected. Choose a folder inside the photo storage area.")
+        if not candidate.resolve().is_relative_to(storage_root):
+            abort(400, "Choose a folder inside the photo storage area.")
+        if not candidate.is_dir():
+            abort(404, "This photo folder is unavailable. Check its NAS mount and permissions.")
+        return candidate
+
+    def photo_base(value):
+        # Empty identifies photos saved in the original app data folder, before
+        # the picker was introduced. Existing files never need to be moved.
+        return data if value == "" else browse_folder(value)
+
+    def prepare_photo_folder(base):
+        for name in ("originals", "previews", "temporary"):
+            folder = base / name
+            if folder.is_symlink():
+                abort(400, "The photo folder contains linked storage directories. Choose another folder.")
+            folder.mkdir(exist_ok=True)
+            # Actually write, rather than guessing based on mode bits or NAS ACLs.
+            with tempfile.TemporaryFile(dir=folder) as probe:
+                probe.write(b"PhotoShare storage check")
+                probe.flush()
+
+    def folder_label(value):
+        if value == "":
+            return "Original app data folder"
+        return storage_label if value == "." else f"{storage_label} / {value}"
 
     def guest_allowed():
         return not app.config["GUEST_CODE"] or session.get("guest") or session.get("admin")
@@ -195,11 +249,14 @@ def create_app(test_config=None):
             abort(400, "Choose one photo per upload.")
         photo = files[0]
         photo_id = uuid.uuid4().hex
-        temporary = data / "temporary" / photo_id
-        preview = data / "previews" / f"{photo_id}.jpg"
+        destination = active_folder()
+        base = photo_base(destination)
+        temporary = base / "temporary" / photo_id
+        preview = base / "previews" / f"{photo_id}.jpg"
         original = None
         committed = False
         try:
+            prepare_photo_folder(base)
             photo.save(temporary)
             size = temporary.stat().st_size
             if size > app.config["MAX_FILE_MB"] * 1024 * 1024:
@@ -220,17 +277,17 @@ def create_app(test_config=None):
                 display = ImageOps.exif_transpose(image).convert("RGB")
                 # The preview contains no location or camera metadata; original stays intact.
                 display.save(preview, "JPEG", quality=85)
-            original = data / "originals" / f"{photo_id}{extension}"
+            original = base / "originals" / f"{photo_id}{extension}"
             with db() as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 used = conn.execute("SELECT COALESCE(SUM(size), 0) FROM photos").fetchone()[0]
                 if used + size + preview.stat().st_size > app.config["MAX_STORAGE_GB"] * 1024**3:
                     raise InsufficientStorage()
                 temporary.replace(original)
-                conn.execute("INSERT INTO photos VALUES (?, ?, ?, ?, ?, ?, ?)", (
+                conn.execute("INSERT INTO photos (id, filename, original_name, guest, caption, size, created, folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
                     photo_id, original.name, secure_filename(photo.filename)[:180] or f"photo{extension}",
                     request.form.get("guest", "").strip()[:80], request.form.get("caption", "").strip()[:300],
-                    size + preview.stat().st_size, int(time.time()),
+                    size + preview.stat().st_size, int(time.time()), destination,
                 ))
             committed = True
             return {"id": photo_id, "message": "A little piece of our day, saved. Thank you!"}, 201
@@ -251,13 +308,14 @@ def create_app(test_config=None):
         if not gallery_allowed():
             abort(403)
         with db() as conn:
-            row = conn.execute("SELECT filename, original_name FROM photos WHERE id=?", (photo_id,)).fetchone()
+            row = conn.execute("SELECT filename, original_name, folder FROM photos WHERE id=?", (photo_id,)).fetchone()
         if row is None:
             abort(404)
+        base = photo_base(row["folder"])
         if kind == "preview":
-            return send_file(data / "previews" / f"{photo_id}.jpg", mimetype="image/jpeg")
+            return send_file(base / "previews" / f"{photo_id}.jpg", mimetype="image/jpeg")
         if kind == "original" and session.get("admin"):
-            return send_file(data / "originals" / row["filename"], as_attachment=True, download_name=row["original_name"])
+            return send_file(base / "originals" / row["filename"], as_attachment=True, download_name=row["original_name"])
         abort(403)
 
     @app.route("/admin/login", methods=["GET", "POST"])
@@ -288,7 +346,47 @@ def create_app(test_config=None):
             return redirect(url_for("admin", saved=1))
         with db() as conn:
             stats = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS bytes FROM photos").fetchone()
-        return render_template("admin.html", **settings(), stats=stats, site_url=app.config["SITE_URL"], storage_gb=app.config["MAX_STORAGE_GB"], local_url=parsed_url.hostname in ("localhost", "127.0.0.1"))
+        return render_template("admin.html", **settings(), stats=stats, site_url=app.config["SITE_URL"], storage_gb=app.config["MAX_STORAGE_GB"], photo_folder=folder_label(active_folder()), local_url=parsed_url.hostname in ("localhost", "127.0.0.1"))
+
+    @app.route("/admin/storage", methods=["GET", "POST"])
+    @admin_required
+    def storage():
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            selected = request.form.get("folder", ".")
+            if action == "select":
+                base = photo_base(selected)
+                try:
+                    prepare_photo_folder(base)
+                except OSError:
+                    abort(503, "This folder cannot be written to. Grant the app read/write access in your NAS folder permissions, then try again. Your saved location has not changed.")
+                with db() as conn:
+                    conn.execute("UPDATE settings SET value=? WHERE key='photo_folder'", (selected,))
+                return redirect(url_for("storage", folder=selected or ".", saved=1))
+            if action == "create":
+                parent = browse_folder(selected)
+                name = request.form.get("name", "").strip()
+                if not name or len(name) > 80 or name.startswith(".") or any(char in name for char in ("/", "\\", "\0")) or name.casefold() in {"originals", "previews", "temporary"}:
+                    abort(400, "Enter a folder name of up to 80 characters, without slashes, leading dots, or the reserved names originals, previews, and temporary.")
+                try:
+                    (parent / name).mkdir()
+                except FileExistsError:
+                    abort(409, "A file or folder with this name already exists. Choose another name.")
+                except OSError:
+                    abort(503, "A folder could not be created here. Check the NAS folder permissions.")
+                return redirect(url_for("storage", folder=(parent / name).relative_to(storage_root).as_posix()))
+            abort(400, "Choose a folder action.")
+
+        relative = request.args.get("folder", ".")
+        base = browse_folder(relative)
+        relative = base.relative_to(storage_root).as_posix()
+        try:
+            children = sorted((child for child in base.iterdir() if not child.is_symlink() and child.is_dir() and not child.name.startswith(".") and child.name.casefold() not in {"originals", "previews", "temporary"}), key=lambda child: child.name.casefold())
+        except OSError:
+            abort(503, "This folder cannot be browsed. Check the NAS folder permissions.")
+        return render_template("storage.html", current=folder_label(active_folder()), root_label=storage_label, relative=relative,
+                               parent=base.parent.relative_to(storage_root).as_posix() if base != storage_root else None,
+                               children=[{"name": child.name, "path": child.relative_to(storage_root).as_posix()} for child in children])
 
     @app.get("/admin/qr.png")
     @admin_required

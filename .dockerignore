@@ -3,6 +3,7 @@
 .env.*
 .venv
 data
+photos
 __pycache__
 tests
 *.pyc

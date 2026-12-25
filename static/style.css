@@ -651,6 +651,9 @@ dialog p {
   border-top:1px solid var(--line);
   padding:23px 0;
 }
+.switch-row > span {
+  flex:1;
+}
 .switch-row strong {
   color:var(--ink);
   font-size:14px;
@@ -787,6 +790,74 @@ dialog p {
 }
 [hidden] {
   display:none!important;
+}
+.storage-summary {
+  margin-top:25px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:30px;
+}
+.storage-summary h2 {
+  margin-bottom:15px;
+}
+.storage-summary .button {
+  width:auto;
+  flex-shrink:0;
+}
+.storage-summary p {
+  font-size:13px;
+  color:var(--muted);
+  margin-bottom:8px;
+}
+.folder-path {
+  overflow-wrap:anywhere;
+}
+.storage-dashboard > .text-link {
+  margin:0 0 28px;
+}
+.storage-dashboard > h1 {
+  margin-top:15px;
+}
+.storage-dashboard > .notice {
+  margin:25px 0;
+}
+.folder-list {
+  border-top:1px solid var(--line);
+  margin:20px 0;
+  max-height:360px;
+  overflow:auto;
+}
+.folder-list a {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:13px 4px;
+  border-bottom:1px solid var(--line);
+  font-size:13px;
+  text-decoration:none;
+  overflow-wrap:anywhere;
+}
+.folder-list a:hover {
+  background:var(--paper);
+}
+.folder-list a span:last-child {
+  margin-left:auto;
+}
+.folder-list > p {
+  margin:18px 0;
+}
+.storage-help {
+  margin-top:25px;
+}
+.storage-help h3 {
+  font-size:26px;
+}
+.storage-help p {
+  font-size:12px;
+}
+.storage-help code {
+  overflow-wrap:anywhere;
 }
 @media(min-width:1200px) {
   .hero h1 em {
@@ -933,6 +1004,13 @@ dialog p {
   }
   .admin-columns {
     grid-template-columns:1fr;
+  }
+  .storage-summary {
+    display:block;
+  }
+  .storage-summary .button {
+    width:100%;
+    margin-top:15px;
   }
   .panel {
     padding:24px;

@@ -6,8 +6,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 1000 wedding \
     && useradd --uid 1000 --gid 1000 --no-create-home wedding \
-    && mkdir /data \
-    && chown wedding:wedding /data
+    && mkdir /data /photos \
+    && chown wedding:wedding /data /photos
 COPY --chown=wedding:wedding app.py wsgi.py ./
 COPY --chown=wedding:wedding templates ./templates
 COPY --chown=wedding:wedding static ./static
