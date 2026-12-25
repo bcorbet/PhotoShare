@@ -2,6 +2,7 @@ services:
   wedding-photos:
     build: .
     image: wedding-photos:local
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:8080"

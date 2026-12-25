@@ -29,8 +29,9 @@ Edit `.env`:
 4. Set `PHOTO_LIBRARY_PATH` to the **parent NAS folder you want to browse in admin**, such as `/volume1/WeddingPhotos`. Use a separate folder from the app data directory. You can choose/create subfolders within this parent after signing in.
 5. Set `GUEST_CODE` if you want to restrict the album to guests who know a code. Without a code, anyone with the URL can upload and, if enabled, see the gallery.
 6. For HTTPS, set `COOKIE_SECURE=true`.
+7. Set `PUID` and `PGID` to the numeric UID/GID of the NAS account that has read/write access to both storage folders. For example, if your NAS account is UID 999 and GID 10, set `PUID=999` and `PGID=10`.
 
-Prepare both folders. The container runs as UID/GID **1000:1000**, so grant that account read/write permission using your NAS permissions UI, or on a Linux NAS with the default relative paths:
+Prepare both folders. The container runs as UID/GID **1000:1000** by default; Compose's `user` setting overrides this with your `PUID` and `PGID`. Grant the selected account read/write permission using your NAS permissions UI, or on a Linux NAS with the default paths and default identity:
 
 ```sh
 mkdir -p data photos
@@ -38,7 +39,9 @@ sudo chown 1000:1000 data photos
 docker compose up -d --build
 ```
 
-If using custom paths, prepare those directories instead. Use NAS ACLs or adjust the Dockerfile UID/GID if your NAS uses a different account. Keep these folders writable only by trusted NAS accounts. Existing subfolders selected in admin must also allow read/write access.
+If using custom paths or IDs, use those directories and IDs instead. Keep these folders writable only by trusted NAS accounts. Existing subfolders selected in admin must also allow read/write access. `PUID`/`PGID` are Compose substitution variables for the `user` field: merely passing them as environment variables to an image does not change its runtime identity. With a standalone `docker run`, use `--user UID:GID` instead.
+
+In Dockhand, add `PUID` and `PGID` to the **stack environment variables**, then pull/sync the latest Git stack and redeploy so the updated Compose file recreates the container with the selected identity. A restart alone does not apply a changed container user. If the dedicated app data folder was previously assigned to another UID/GID, correct its ownership to match; avoid recursively changing ownership of an existing shared picture library.
 
 Open `http://YOUR-NAS-IP:8080`, then `/admin` to sign in with `ADMIN_PASSWORD`. Toggle the guest gallery, view photos, and print your table cards there. The guest gallery starts enabled. Turn it off before sharing if you want a private collection.
 
@@ -81,6 +84,8 @@ Before printing, set `SITE_URL`, recreate the container, and scan the code with 
 | `COUPLE_NAMES` | `Lindsay & Dylon` | Display names |
 | `WEDDING_DATE` | `January 23, 2027` | Display date |
 | `PORT` | `8080` | Host listening port |
+| `PUID` | `1000` | Container user ID, Compose only |
+| `PGID` | `1000` | Container group ID, Compose only |
 | `PHOTO_DATA_PATH` | `./data` | App metadata and original photo folder, Compose only |
 | `PHOTO_LIBRARY_PATH` | `./photos` | NAS parent folder available in the admin picker, Compose only |
 | `DATA_DIR` | `./data` locally; `/data` in Docker | Application storage directory |
