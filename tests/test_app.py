@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image
+import qrcode
 from app import create_app
 
 
@@ -147,6 +148,77 @@ class AlbumTests(unittest.TestCase):
         self.assertIn(b"Lindsay", card.data)
         self.assertEqual(self.client.post("/admin/logout", data={"csrf": self.token()}).status_code, 302)
         self.assertEqual(self.client.get("/admin").status_code, 302)
+
+    def test_admin_website_url_updates_qr_and_printed_cards_and_persists(self):
+        self.login()
+        self.client.get("/admin")
+        with self.client.get("/admin/qr.png") as response:
+            before = response.data
+        response = self.client.post("/admin/site-url", data={"csrf": self.token(), "site_url": "  HTTPS://WeddingPhotos.Corbet4.com/  "})
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get(response.location)
+        self.assertIn(b"Website URL saved", page.data)
+        self.assertIn(b'value="https://weddingphotos.corbet4.com"', page.data)
+        with self.client.get("/admin/qr.png") as response:
+            self.assertNotEqual(response.data, before)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            expected = qrcode.make("https://weddingphotos.corbet4.com/", box_size=12, border=4).get_image()
+            with Image.open(io.BytesIO(response.data)) as actual:
+                self.assertEqual(actual.size, expected.size)
+                self.assertEqual(actual.tobytes(), expected.tobytes())
+        card = self.client.get("/admin/print")
+        self.assertIn(b"https://weddingphotos.corbet4.com", card.data)
+        self.assertNotIn(b"https://wedding.example.com", card.data)
+        # A saved host choice survives restarts and takes precedence over env defaults.
+        restarted = create_app({**self.config, "SITE_URL": "https://another-default.example"}).test_client()
+        restarted.get("/admin/login")
+        restarted.post("/admin/login", data={"csrf": self.token(restarted), "password": "test-host-password"})
+        self.assertIn(b'value="https://weddingphotos.corbet4.com"', restarted.get("/admin").data)
+        self.assertEqual(restarted.get("/").status_code, 200)
+
+    def test_website_url_uses_environment_until_saved(self):
+        self.login()
+        self.assertIn(b'value="https://wedding.example.com"', self.client.get("/admin").data)
+        restarted = create_app({**self.config, "SITE_URL": "https://new-default.example"}).test_client()
+        restarted.get("/admin/login")
+        restarted.post("/admin/login", data={"csrf": self.token(restarted), "password": "test-host-password"})
+        self.assertIn(b'value="https://new-default.example"', restarted.get("/admin").data)
+
+    def test_website_url_requires_admin_and_csrf(self):
+        response = self.client.post("/admin/site-url", data={"csrf": self.token(), "site_url": "https://untrusted.example"})
+        self.assertEqual(response.status_code, 302)
+        self.login()
+        self.client.get("/admin")
+        self.assertEqual(self.client.post("/admin/site-url", data={"site_url": "https://untrusted.example"}).status_code, 400)
+        self.assertIn(b'value="https://wedding.example.com"', self.client.get("/admin").data)
+
+    def test_invalid_website_urls_leave_qr_and_other_settings_unchanged(self):
+        self.login()
+        self.client.get("/admin")
+        with self.client.get("/admin/qr.png") as response:
+            original = response.data
+        for value in ("", "javascript:alert(1)", "ftp://example.com", "//example.com", "https://user:password@example.com", "https://example.com/photos", "https://example.com/?token=secret", "https://example.com/#photos", "https://example.com/extra/", "https://bad host.example", "https://example.com:invalid", "https://example.com:65536", "https://example.com:0", "https://example.com:", "https://example.com\\evil", "https://example.com\n/path", 'https://example.com/\" onfocus=\"alert(1)', "https://" + "x" * 70 + ".com"):
+            with self.subTest(url=value):
+                response = self.client.post("/admin/site-url", data={"csrf": self.token(), "site_url": value})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(b"Enter a valid", response.data)
+        with self.client.get("/admin/qr.png") as response:
+            self.assertEqual(response.data, original)
+        self.assertEqual(self.client.get("/api/photos").status_code, 200)
+        self.assertEqual(self.upload().status_code, 201)
+
+    def test_local_website_url_warning_follows_saved_address(self):
+        self.login()
+        self.client.get("/admin")
+        for value in ("http://localhost:8088", "http://127.0.0.1:8088", "http://[::1]:8088/"):
+            response = self.client.post("/admin/site-url", data={"csrf": self.token(), "site_url": value})
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(b"This QR code points to this computer only", self.client.get("/admin").data)
+            self.assertIn(b"Save a guest-accessible Website URL", self.client.get("/admin/print").data)
+        response = self.client.post("/admin/site-url", data={"csrf": self.token(), "site_url": "http://192.168.1.50:8088/"})
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(b"This QR code points to this computer only", self.client.get("/admin").data)
+        self.assertIn(b"http://192.168.1.50:8088", self.client.get("/admin/print").data)
 
     def test_guest_code_protects_uploads_and_previews(self):
         self.app.config["GUEST_CODE"] = "celebrate"

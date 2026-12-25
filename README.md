@@ -48,7 +48,7 @@ cp .env.example .env
 Edit `.env`:
 
 1. Set `ADMIN_PASSWORD` to a long, unique password. The container will not start with an empty password.
-2. Set `SITE_URL` to the **exact address guests can reach**, such as `https://photos.yourdomain.com`. This determines the printed QR code. Use a dedicated hostname at `/`, not a URL subpath.
+2. Set `SITE_URL` to the initial address guests can reach, such as `https://photos.yourdomain.com`. Hosts can later change **Website URL** in the admin dashboard; a saved admin value takes precedence over this environment default. Use a dedicated hostname at `/`, not a URL subpath.
 3. Set `PHOTO_DATA_PATH` to an app data folder, such as `/volume1/docker/wedding-photos/data`. This holds the database, settings, and photos saved before a library folder is selected.
 4. Set `PHOTO_LIBRARY_PATH` to the **parent NAS folder you want to browse in admin**, such as `/volume1/WeddingPhotos`. Use a separate folder from the app data directory. You can choose/create subfolders within this parent after signing in.
 5. Set `GUEST_CODE` if you want to restrict the album to guests who know a code. Without a code, anyone with the URL can upload and, if enabled, see the gallery.
@@ -95,16 +95,20 @@ For an existing deployment, keep `PHOTO_DATA_PATH` unchanged, add/prepare `PHOTO
 
 A QR code is just a link; it does not make your NAS accessible from outside your network. Use your NAS HTTPS reverse proxy with a dedicated hostname and valid TLS certificate, forwarding to port 8080. A LAN address works only while guests are on the same reachable Wi-Fi. Keep the NAS management interface private.
 
+Change the QR code destination in **Admin → Website URL** (inside the QR card panel), then click **Save website URL**. The dashboard QR, subsequent QR downloads, and newly opened printable table cards update immediately without a container restart. The address is saved in the database and survives updates and restarts. `SITE_URL` remains the initial default until a host saves a URL in admin. Use the full `http://` or `https://` origin, optionally with a port; page paths, credentials, query strings, and fragments are rejected.
+
+This setting does not create DNS records, change Caddy routes, or change cookie security. Configure DNS and Caddy for the new hostname separately, verify the site opens over HTTPS, then enable `COOKIE_SECURE=true` for the deployment. Already printed or downloaded QR codes keep the address encoded when they were created: reprint them, or keep the old hostname working with a redirect to the new site. Reload any already-open print tab after saving a new address.
+
 At the reverse proxy, allow request bodies at least **32 MB** for the default 30 MB photo limit, and a request timeout of **180 seconds**. For nginx, the relevant settings are `client_max_body_size 32m;` and `proxy_read_timeout 180s;`. Configure equivalent limits in your NAS UI. If increasing `MAX_FILE_MB`, increase the proxy body limit too. Forward the original host header. This app does not trust forwarded client-IP headers: by default, login/upload rate limits are shared by requests arriving from the same proxy IP. The upload allowance is 300 files per 15 minutes per source IP; size this deployment and test it with your expected guest traffic before the wedding.
 
-Before printing, set `SITE_URL`, recreate the container, and scan the code with a phone **on cellular data**. Verify upload and gallery access. The dashboard warns if the code still points to localhost. Print at 100% scale on Letter or A4, and cut along the card edges. The two panels are separate cards; place them together or use them as artwork for the front and back.
+Before printing, save the correct **Website URL** in admin and scan the code with a phone **on cellular data**. Verify upload and gallery access. The dashboard warns if the code points to a loopback address. Print at 100% scale on Letter or A4, and cut along the card edges. The two panels are separate cards; place them together or use them as artwork for the front and back.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | Empty, admin disabled | Host login; required by Compose |
-| `SITE_URL` | `http://localhost:8080` | Guest-accessible root URL encoded in QR |
+| `SITE_URL` | `http://localhost:8080` | Initial QR destination; overridden by Website URL saved in admin |
 | `COUPLE_NAMES` | `Lindsay & Dylon` | Display names |
 | `WEDDING_DATE` | `January 23, 2027` | Display date |
 | `PORT` | `8080` | Host listening port |

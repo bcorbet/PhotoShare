@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import io
+import ipaddress
 import os
 from pathlib import Path
 import re
@@ -33,6 +34,33 @@ Image.MAX_IMAGE_PIXELS = 60_000_000
 warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 
+def normalize_site_url(value):
+    """Accept a website origin, without credentials, paths, or URL parameters."""
+    value = value.strip()
+    if not value or len(value) > 2048 or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value) or any(char in value for char in ("\\", "?", "#")):
+        raise ValueError("Enter a complete website address, such as https://weddingphotos.corbet4.com, without a page path or URL parameters.")
+    parsed = urlsplit(value)
+    port = parsed.port  # Also validates malformed or out-of-range ports.
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.path not in ("", "/") or parsed.netloc.endswith(":") or port == 0:
+        raise ValueError("Use an http:// or https:// website address without a page path, login details, or URL parameters.")
+    host = parsed.hostname.encode("idna").decode("ascii").lower()
+    if ":" in host:
+        host = f"[{ipaddress.IPv6Address(host)}]"
+    elif not re.fullmatch(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.?", host):
+        raise ValueError("Enter a valid website hostname or IP address.")
+    return f"{parsed.scheme}://{host}" + (f":{port}" if port is not None else "")
+
+
+def is_loopback_url(value):
+    host = urlsplit(value).hostname
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.update(
@@ -41,7 +69,7 @@ def create_app(test_config=None):
         PHOTO_STORAGE_LABEL=os.environ.get("PHOTO_STORAGE_LABEL", ""),
         ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", ""),
         GUEST_CODE=os.environ.get("GUEST_CODE", ""),
-        SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080").rstrip("/"),
+        SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080"),
         COUPLE_NAMES=os.environ.get("COUPLE_NAMES", "Lindsay & Dylon"),
         WEDDING_DATE=os.environ.get("WEDDING_DATE", "January 23, 2027"),
         MAX_FILE_MB=int(os.environ.get("MAX_FILE_MB", "30")),
@@ -74,9 +102,7 @@ def create_app(test_config=None):
         pass
     app.secret_key = secret_file.read_text()
     app.config["MAX_CONTENT_LENGTH"] = (app.config["MAX_FILE_MB"] + 1) * 1024 * 1024
-    parsed_url = urlsplit(app.config["SITE_URL"])
-    if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc or parsed_url.query or parsed_url.fragment or parsed_url.path not in ("", "/"):
-        raise ValueError("SITE_URL must be an http(s) origin without a path, query, or fragment")
+    app.config["SITE_URL"] = normalize_site_url(app.config["SITE_URL"])
     initials = [name.strip()[0].upper() for name in re.split(r"\s*(?:&|\band\b)\s*", app.config["COUPLE_NAMES"], flags=re.IGNORECASE) if name.strip()][:2]
 
     @contextmanager
@@ -113,6 +139,11 @@ def create_app(test_config=None):
     def active_folder():
         with db() as conn:
             return conn.execute("SELECT value FROM settings WHERE key='photo_folder'").fetchone()[0]
+
+    def current_site_url():
+        with db() as conn:
+            saved = conn.execute("SELECT value FROM settings WHERE key='site_url'").fetchone()
+        return saved[0] if saved else app.config["SITE_URL"]
 
     def browse_folder(value):
         """Resolve only real directories inside the explicitly configured photo mount."""
@@ -336,6 +367,14 @@ def create_app(test_config=None):
         session.clear()
         return redirect(url_for("index"))
 
+    def render_admin(site_url_error=None, submitted_url=None):
+        with db() as conn:
+            stats = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS bytes FROM photos").fetchone()
+        site_url = current_site_url()
+        return render_template("admin.html", **settings(), stats=stats, site_url=site_url,
+                               site_url_input=site_url if submitted_url is None else submitted_url, site_url_error=site_url_error,
+                               storage_gb=app.config["MAX_STORAGE_GB"], photo_folder=folder_label(active_folder()), local_url=is_loopback_url(site_url))
+
     @app.route("/admin", methods=["GET", "POST"])
     @admin_required
     def admin():
@@ -344,9 +383,19 @@ def create_app(test_config=None):
                 for key in ("gallery_enabled", "uploads_enabled"):
                     conn.execute("UPDATE settings SET value=? WHERE key=?", ("true" if request.form.get(key) == "on" else "false", key))
             return redirect(url_for("admin", saved=1))
+        return render_admin()
+
+    @app.post("/admin/site-url")
+    @admin_required
+    def save_site_url():
+        submitted = request.form.get("site_url", "")
+        try:
+            normalized = normalize_site_url(submitted)
+        except (ValueError, UnicodeError):
+            return render_admin(site_url_error="Enter a valid http:// or https:// address with no login details, page path, or URL parameters. Example: https://weddingphotos.corbet4.com", submitted_url=submitted), 400
         with db() as conn:
-            stats = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS bytes FROM photos").fetchone()
-        return render_template("admin.html", **settings(), stats=stats, site_url=app.config["SITE_URL"], storage_gb=app.config["MAX_STORAGE_GB"], photo_folder=folder_label(active_folder()), local_url=parsed_url.hostname in ("localhost", "127.0.0.1"))
+            conn.execute("INSERT INTO settings (key, value) VALUES ('site_url', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (normalized,))
+        return redirect(url_for("admin", url_saved=1))
 
     @app.route("/admin/storage", methods=["GET", "POST"])
     @admin_required
@@ -392,14 +441,15 @@ def create_app(test_config=None):
     @admin_required
     def qr():
         output = io.BytesIO()
-        qrcode.make(app.config["SITE_URL"] + "/", box_size=12, border=4).save(output, format="PNG")
+        qrcode.make(current_site_url() + "/", box_size=12, border=4).save(output, format="PNG")
         output.seek(0)
         return send_file(output, mimetype="image/png", download_name="wedding-photo-qr.png")
 
     @app.get("/admin/print")
     @admin_required
     def print_card():
-        return render_template("print.html", site_url=app.config["SITE_URL"], guest_code=app.config["GUEST_CODE"], local_url=parsed_url.hostname in ("localhost", "127.0.0.1"))
+        site_url = current_site_url()
+        return render_template("print.html", site_url=site_url, guest_code=app.config["GUEST_CODE"], local_url=is_loopback_url(site_url))
 
     @app.errorhandler(HTTPException)
     def handle_error(error):

@@ -64,6 +64,10 @@ def main(base_url):
     guest_denied(f"/photos/{first}/original")
     post("/admin/login", token, password="container-smoke-only")
     token = csrf("/admin/storage")
+    qr_before = get("/admin/qr.png")
+    post("/admin/site-url", token, site_url="https://weddingphotos.example.com/")
+    assert get("/admin/qr.png") != qr_before
+    assert b"https://weddingphotos.example.com" in get("/admin/print")
     post("/admin/storage", token, action="create", folder=".", name="CI wedding")
     post("/admin/storage", token, action="select", folder="CI wedding")
     second = upload(token)
@@ -77,7 +81,7 @@ def main(base_url):
     guest_denied("/api/photos")
     guest_denied(f"/photos/{second}/preview")
     assert len(json.loads(get("/api/photos"))["photos"]) == 2
-    print("Container verified: large phone JPEGs, unchanged originals, folder selection, and gallery privacy.")
+    print("Container verified: large phone JPEGs, unchanged originals, website URL and QR updates, folder selection, and gallery privacy.")
 
 
 if __name__ == "__main__":

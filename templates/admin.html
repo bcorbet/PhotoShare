@@ -4,7 +4,23 @@
 <section class="dashboard"><div class="section-heading"><div><p class="eyebrow">A LITTLE BEHIND-THE-SCENES</p><h1>Your wedding album.</h1><p>Look after the memories. We’ll keep the rest simple.</p></div><form action="/admin/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-button">Sign out ↗</button></form></div>
 <div class="stats-grid"><div><span class="eyebrow">MEMORIES COLLECTED</span><strong>{{ stats.total }}</strong></div><div><span class="eyebrow">STORAGE USED</span><strong>{{ '%.2f'|format(stats.bytes / 1024**3) }} <small>/ {{ storage_gb }} GB</small></strong></div><div><span class="eyebrow">YOUR CELEBRATION</span><strong class="stat-date">{{ wedding_date }}</strong></div></div>
 <div class="admin-columns"><section class="panel"><h2>Make it <em>yours.</em></h2><p>Settings take effect immediately and stay saved after restarts.</p>{% if request.args.get('saved') %}<p class="notice" role="status">Your settings have been saved.</p>{% endif %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><label class="switch-row"><span><strong>Guest photo gallery</strong><small>Let guests browse the shared album. Turning this off also blocks access to photo previews.</small></span><input type="checkbox" name="gallery_enabled" {% if gallery_enabled %}checked{% endif %}></label><label class="switch-row"><span><strong>Accept photo uploads</strong><small>Pause uploads whenever you need to.</small></span><input type="checkbox" name="uploads_enabled" {% if uploads_enabled %}checked{% endif %}></label><button class="button">Save settings <span>✓</span></button></form><a class="text-link" href="/#gallery">View photos & download originals ↗</a><p class="subtle">Originals are also available in your NAS data folder. Guest previews omit location metadata; originals retain it.</p></section>
-<section class="panel qr-panel"><p class="eyebrow">INVITE EVERY PERSPECTIVE</p><h2>Scan. Celebrate. <em>Share.</em></h2><img src="/admin/qr.png" width="220" height="220" alt="QR code linking to the wedding photo upload site"><p class="site-url">{{ site_url }}</p>{% if local_url %}<p class="notice">This QR code currently points to localhost. Set SITE_URL to your guest-accessible address before printing.</p>{% endif %}<a class="button" href="/admin/print" target="_blank" rel="noopener">Print table cards <span>↗</span></a><a class="text-link" href="/admin/qr.png" download="wedding-photo-qr.png">Download QR image ↓</a></section></div>
+<section class="panel qr-panel">
+  <p class="eyebrow">INVITE EVERY PERSPECTIVE</p><h2>Scan. Celebrate. <em>Share.</em></h2>
+  <form method="post" action="/admin/site-url" class="site-url-form">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <label for="site-url">Website URL</label>
+    <input type="url" id="site-url" name="site_url" value="{{ site_url_input }}" maxlength="2048" required placeholder="https://weddingphotos.corbet4.com" autocomplete="url" spellcheck="false" aria-describedby="site-url-help{% if site_url_error %} site-url-error{% endif %}" {% if site_url_error %}aria-invalid="true"{% endif %}>
+    <p class="subtle" id="site-url-help">The address guests open when they scan. Saving updates this QR code and future downloads and table cards.</p>
+    {% if site_url_error %}<p class="error" id="site-url-error" role="alert">{{ site_url_error }}</p>{% endif %}
+    <button class="button secondary">Save website URL <span>✓</span></button>
+  </form>
+  {% if request.args.get('url_saved') %}<p class="success" role="status">Website URL saved. Your QR code has been updated.</p>{% endif %}
+  <img src="/admin/qr.png" width="220" height="220" alt="QR code linking to the wedding photo upload site">
+  <p class="site-url">{{ site_url }}</p>
+  {% if local_url %}<p class="notice">This QR code points to this computer only. Save an address guests can reach before printing.</p>{% endif %}
+  <a class="button" href="/admin/print" target="_blank" rel="noopener">Print table cards <span>↗</span></a><a class="text-link" href="/admin/qr.png" download="wedding-photo-qr.png">Download QR image ↓</a>
+  <p class="subtle">Set up the domain and Caddy route separately, then test the address on your phone. Already printed or downloaded QR codes keep their original address; reprint them or keep the old address forwarding to the new one.</p>
+</section></div>
 <section class="panel storage-summary">
   <div><p class="eyebrow">A HOME FOR YOUR MEMORIES</p><h2>Photo <em>storage.</em></h2><p>New photos are saved in <strong class="folder-path">{{ photo_folder }}</strong>.</p><p class="subtle">Choose a NAS folder for future uploads. Photos already collected stay available in the album.</p></div>
   <a class="button" href="/admin/storage">Choose photo folder <span>↗</span></a>
