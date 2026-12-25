@@ -99,6 +99,36 @@ class AlbumTests(unittest.TestCase):
         self.app.config["MAX_FILE_MB"] = 0
         self.assertEqual(self.upload().status_code, 413)
 
+    def test_phone_sized_photo_streams_past_multipart_memory_limit(self):
+        stream = io.BytesIO()
+        Image.effect_noise((1200, 1600), 90).convert("RGB").save(stream, "JPEG", quality=95)
+        original = stream.getvalue()
+        self.assertGreater(len(original), 1024 * 1024)
+        self.assertGreater(len(original), self.app.config["MAX_FORM_MEMORY_SIZE"])
+        stream.seek(0)
+        response = self.upload(stream)
+        self.assertEqual(response.status_code, 201, response.json)
+        photo_id = response.json["id"]
+        self.assertEqual((Path(self.folder.name) / "originals" / f"{photo_id}.jpg").read_bytes(), original)
+        self.assertEqual(len(self.client.get("/api/photos").json["photos"]), 1)
+
+    def test_file_size_boundary_is_independent_of_parser_memory(self):
+        self.app.config["MAX_FILE_MB"] = 1
+        original = self.image().getvalue()
+        allowed = original + b"\0" * (1024 * 1024 - len(original))
+        self.assertEqual(self.upload(io.BytesIO(allowed)).status_code, 201)
+        rejected = self.upload(io.BytesIO(allowed + b"\0"))
+        self.assertEqual(rejected.status_code, 413)
+        self.assertIn("1 MB", rejected.json["error"])
+        self.assertEqual(len(list((Path(self.folder.name) / "originals").iterdir())), 1)
+
+    def test_oversized_text_field_stays_bounded(self):
+        response = self.client.post("/api/upload", headers={"X-CSRF-Token": self.token()}, data={
+            "photo": (self.image(), "memory.jpg"), "caption": "x" * (self.app.config["MAX_FORM_MEMORY_SIZE"] + 1),
+        })
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(list((Path(self.folder.name) / "originals").iterdir()), [])
+
     def test_csrf_admin_login_and_qr(self):
         self.assertEqual(self.client.post("/admin", data={"gallery_enabled": "on"}).status_code, 400)
         self.assertEqual(self.client.get("/admin/qr.png").status_code, 302)

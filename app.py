@@ -18,7 +18,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 import qrcode
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 
@@ -46,7 +46,9 @@ def create_app(test_config=None):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
-        MAX_FORM_MEMORY_SIZE=64 * 1024,
+        # Multipart decoding needs room for a 64 KiB chunk plus boundary bytes.
+        # This bounds text fields and parser buffering, not streamed file sizes.
+        MAX_FORM_MEMORY_SIZE=512 * 1024,
         MAX_FORM_PARTS=8,
     )
     if test_config:
@@ -299,7 +301,9 @@ def create_app(test_config=None):
 
     @app.errorhandler(HTTPException)
     def handle_error(error):
-        message = "This photo is too large. Please choose a smaller file." if error.code == 413 else error.description
+        message = error.description
+        if error.code == 413 and message == RequestEntityTooLarge.description:
+            message = f"The upload exceeded a request size limit. Photos can be up to {app.config['MAX_FILE_MB']} MB each; keep names and notes short."
         if request.path.startswith("/api/"):
             return jsonify(error=message), error.code
         return render_template("error.html", message=message), error.code
