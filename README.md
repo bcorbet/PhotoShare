@@ -1,4 +1,4 @@
-# Through Your Eyes · Wedding PhotoShare
+# PhotoShare · Through Your Eyes
 
 A self-hosted wedding photo album for **Lindsay & Dylon · January 23, 2027**. Guests scan a table-card QR code, open the mobile-friendly website, and upload photos without creating accounts. Photos stay on your NAS. No paid photo-sharing service, external fonts, analytics, or cloud image storage.
 
@@ -132,21 +132,23 @@ Host passwords and optional guest codes are deployment secrets. Changing one doe
 
 ## Git and sharing
 
-This repository is intended to hold application code and deployment templates. `.env`, uploaded photos, the database, and `.venv` are excluded from Git and the Docker build context. Review changes before committing:
+Source repository: [bcorbet/PhotoShare](https://github.com/bcorbet/PhotoShare).
+
+This repository holds application code and deployment templates. `.env`, uploaded photos, the database, and `.venv` are excluded from Git and the Docker build context. Review changes before committing:
 
 ```sh
 git add .
-git commit -m "Create self-hosted wedding photo album"
+git commit -m "Describe your changes"
+git push origin main
 ```
 
-Create an empty private or public repository on your Git host, then use its supplied remote URL:
+To get a new checkout:
 
 ```sh
-git remote add origin YOUR_REPOSITORY_URL
-git push -u origin main
+git clone https://github.com/bcorbet/PhotoShare.git
 ```
 
-No remote repository or deployment is created automatically. Code is MIT licensed; uploaded photos remain their owners’ content.
+Configure NAS deployment separately. In Dockhand, use a Git-backed stack targeting branch `main` and the root `compose.yaml`, with image building enabled. Set passwords in Dockhand’s secret variables, and set NAS paths in the stack’s environment variables. Code is MIT licensed; uploaded photos remain their owners’ content.
 
 ## Implementation references
 
